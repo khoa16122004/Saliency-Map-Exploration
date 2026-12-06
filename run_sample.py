@@ -320,17 +320,30 @@ def _save_qd_grid(attacker, result, output_dir):
         tensor_path,
     )
     import matplotlib.pyplot as plt
+    import numpy as np
 
-    plotted = torch.nan_to_num(quality, nan=0.0).cpu().numpy()
+    values = quality.cpu().numpy()
+    masked = np.ma.masked_invalid(values)
+    if masked.count() > 0:
+        vmin = float(masked.min())
+        vmax = float(masked.max())
+        if vmax - vmin < 1e-6:
+            vmin, vmax = vmin - 1e-3, vmax + 1e-3
+    else:
+        vmin, vmax = 0.0, 1.0
+
+    colormap = plt.get_cmap("magma").copy()
+    colormap.set_bad(color="#d0d0d0")  # empty cells show as neutral gray
+
     figure, axis = plt.subplots(figsize=(10, 7))
     image = axis.imshow(
-        plotted,
+        masked,
         origin="upper",
         extent=(0.0, 1.0, OVERLAP_DESCRIPTOR_MAX, 0.0),
         aspect="auto",
-        cmap="magma",
-        vmin=0.0,
-        vmax=1.0,
+        cmap=colormap,
+        vmin=vmin,
+        vmax=vmax,
         interpolation="nearest",
     )
     axis.set_xlabel("Target-class confidence")
@@ -344,7 +357,11 @@ def _save_qd_grid(attacker, result, output_dir):
     )
     axis.set_xlim(0.0, 1.0)
     axis.set_ylim(OVERLAP_DESCRIPTOR_MAX, 0.0)
-    figure.colorbar(image, ax=axis, label="Quality = 1 - Jaccard similarity")
+    figure.colorbar(
+        image,
+        ax=axis,
+        label=f"Quality = 1 - Jaccard similarity (range {vmin:.3f}-{vmax:.3f})",
+    )
     figure.tight_layout()
     figure.savefig(image_path, dpi=180)
     plt.close(figure)
