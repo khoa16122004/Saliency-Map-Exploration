@@ -2,6 +2,7 @@ import random
 from dataclasses import dataclass
 
 import torch
+from tqdm.auto import tqdm
 
 from operators import generate_offspring, init_population
 from Solutions import Population
@@ -86,6 +87,12 @@ class QualityDiversity:
         return max(candidates, key=lambda entry: float(entry.scores["quality"]))
 
     def attack(self):
+        progress = tqdm(
+            total=self.params["iterations"],
+            desc="QD MAP-Elites",
+            unit="gen",
+            leave=False,
+        )
         population = init_population(
             pop_size=self.params["pop_size"],
             x_tensor=self.params["x_tensor"],
@@ -105,6 +112,12 @@ class QualityDiversity:
                 "inserted": inserted,
             }
         ]
+        progress.update(1)
+        progress.set_postfix(
+            archive=len(self.archive),
+            coverage=f"{self.coverage():.3f}",
+            quality=float(history[-1]["quality"]),
+        )
 
         for iteration in range(1, self.params["iterations"]):
             offspring = generate_offspring(
@@ -124,7 +137,15 @@ class QualityDiversity:
                     "inserted": inserted,
                 }
             )
+            progress.update(1)
+            progress.set_postfix(
+                archive=len(self.archive),
+                coverage=f"{self.coverage():.3f}",
+                inserted=inserted,
+                quality=float(history[-1]["quality"]),
+            )
 
+        progress.close()
         best = self._best_elite()
         return SearchResult(
             adv_image=best.candidate.generate_adv_image(),

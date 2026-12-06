@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 import torch
+from tqdm.auto import tqdm
 
 from operators import build_pixel_sampling_probs, generate_offspring, init_population
 from Solutions import Population
@@ -84,6 +85,12 @@ class Weighted_Sum_GA:
         return selected
 
     def attack(self):
+        progress = tqdm(
+            total=self.params["iterations"],
+            desc=f"GA lambda={self.lambda_jaccard:g}",
+            unit="gen",
+            leave=False,
+        )
         initial = init_population(
             pop_size=self.params["pop_size"],
             x_tensor=self.params["x_tensor"],
@@ -99,6 +106,11 @@ class Weighted_Sum_GA:
             population, metrics, objective
         )
         history = [dict(global_scores, iteration=0)]
+        progress.update(1)
+        progress.set_postfix(
+            quality=float(global_scores["quality"]),
+            confidence=float(global_scores["confidence"]),
+        )
 
         for iteration in range(1, self.params["iterations"]):
             parent_pairs = [
@@ -136,7 +148,14 @@ class Weighted_Sum_GA:
             if self._is_better(scores, global_scores):
                 global_best, global_scores = best, scores
             history.append(dict(global_scores, iteration=iteration))
+            progress.update(1)
+            progress.set_postfix(
+                quality=float(global_scores["quality"]),
+                confidence=float(global_scores["confidence"]),
+                preserves_class=global_scores["preserves_class"],
+            )
 
+        progress.close()
         return SearchResult(
             adv_image=global_best.generate_adv_image(),
             candidate=global_best,
