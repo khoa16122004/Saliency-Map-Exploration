@@ -42,7 +42,7 @@ class QualityDiversity:
     def _scores(self, metrics, index):
         return {
             "jaccard_loss": metrics.jaccard_loss[index],
-            "jaccard_similarity": metrics.quality[index],
+            "jaccard_similarity": metrics.jaccard_similarity[index],
             "quality": metrics.quality[index],
             "confidence": metrics.confidence[index],
             "faithfulness": metrics.faithfulness[index],

@@ -14,8 +14,12 @@ class EvaluationBatch:
     preserves_class: torch.Tensor
 
     @property
-    def quality(self):
+    def jaccard_similarity(self):
         return 1.0 - self.jaccard_loss
+
+    @property
+    def quality(self):
+        return self.jaccard_loss
 
 
 class QualityDiversityFitness:

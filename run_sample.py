@@ -234,6 +234,62 @@ def _save_qd_elites(attacker, result, model, explain_fn, normalize, target, outp
     return records
 
 
+def _save_qd_grid(attacker, output_dir):
+    if not isinstance(attacker, QualityDiversity):
+        return None
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    height, width = attacker.grid_shape
+    quality = torch.full((height, width), float("nan"))
+    occupancy = torch.zeros((height, width), dtype=torch.int64)
+    for cell, elite in attacker.archive.items():
+        quality[cell[0], cell[1]] = float(elite.scores["quality"])
+        occupancy[cell[0], cell[1]] = 1
+
+    tensor_path = output_dir / "archive_grid.pt"
+    image_path = output_dir / "archive_grid.png"
+    csv_path = output_dir / "archive_grid.csv"
+    torch.save(
+        {
+            "quality": quality,
+            "occupancy": occupancy,
+            "grid_shape": attacker.grid_shape,
+            "row_descriptor": "faithfulness",
+            "column_descriptor": "confidence",
+        },
+        tensor_path,
+    )
+    normalized = torch.nan_to_num(quality, nan=0.0).clamp(0.0, 1.0)
+    heat = torch.stack(
+        [
+            torch.clamp(3.0 * normalized, 0.0, 1.0),
+            torch.clamp(3.0 * normalized - 1.0, 0.0, 1.0),
+            torch.clamp(3.0 * normalized - 2.0, 0.0, 1.0),
+        ],
+    )
+    save_image(heat, image_path)
+    with open(csv_path, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["faithfulness_cell", "confidence_cell", "quality", "occupied"])
+        for row in range(height):
+            for column in range(width):
+                value = quality[row, column]
+                writer.writerow(
+                    [
+                        row,
+                        column,
+                        "" if torch.isnan(value) else float(value),
+                        int(occupancy[row, column]),
+                    ]
+                )
+    return {
+        "image": str(image_path),
+        "tensor": str(tensor_path),
+        "csv": str(csv_path),
+        "shape": [height, width],
+    }
+
+
 def _search_params(args, x_tensor, fitness):
     return {
         "x_tensor": x_tensor,
@@ -273,7 +329,7 @@ def _run_approach(
     final_scores = {
         **_scalar_scores(result.scores),
         "jaccard_loss": float(final_metrics.jaccard_loss[0].cpu()),
-        "jaccard_similarity": float(final_metrics.quality[0].cpu()),
+        "jaccard_similarity": float(final_metrics.jaccard_similarity[0].cpu()),
         "quality": float(final_metrics.quality[0].cpu()),
         "confidence": float(final_metrics.confidence[0].cpu()),
         "faithfulness": float(final_metrics.faithfulness[0].cpu()),
@@ -305,6 +361,7 @@ def _run_approach(
     elites = _save_qd_elites(
         attacker, result, model, explain_fn, normalize, target, output_dir / "elites"
     )
+    qd_grid = _save_qd_grid(attacker, output_dir / "qd_grid")
 
     summary = {
         "approach": approach,
@@ -318,6 +375,7 @@ def _run_approach(
         "comparison": str(output_dir / "comparison.png"),
         "history": str(output_dir / "history.csv"),
         "elites": elites,
+        "qd_grid": qd_grid,
     }
     with open(output_dir / "summary.json", "w", encoding="utf-8") as handle:
         json.dump(summary, handle, indent=2, ensure_ascii=False)

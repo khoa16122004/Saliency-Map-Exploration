@@ -37,7 +37,7 @@ class Weighted_Sum_GA:
 
     def _objective(self, metrics):
         return (
-            self.lambda_jaccard * metrics.jaccard_loss
+            self.lambda_jaccard * metrics.jaccard_similarity
             + (1.0 - self.lambda_jaccard) * (1.0 - metrics.confidence)
         )
 
@@ -60,7 +60,7 @@ class Weighted_Sum_GA:
         index = int(candidates[best_pool_position])
         return population.population[index].copy(), {
             "jaccard_loss": metrics.jaccard_loss[index],
-            "jaccard_similarity": metrics.quality[index],
+            "jaccard_similarity": metrics.jaccard_similarity[index],
             "quality": metrics.quality[index],
             "confidence": metrics.confidence[index],
             "faithfulness": metrics.faithfulness[index],

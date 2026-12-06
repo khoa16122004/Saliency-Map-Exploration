@@ -40,7 +40,7 @@ PM=0.1
 ZERO_PROBABILITY=0.3
 
 # GA baselines: one run per lambda.
-# Objective = lambda * jaccard_loss + (1 - lambda) * (1 - confidence)
+# Objective = lambda * jaccard_similarity + (1 - lambda) * (1 - confidence)
 GA_LAMBDAS="0.0,0.5,1.0"
 
 # MAP-Elites descriptors are faithfulness x target-class confidence.
