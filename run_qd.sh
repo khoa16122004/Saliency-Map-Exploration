@@ -12,8 +12,8 @@ PYTHON_BIN="python"
 MODEL_NAME="resnet18"
 SELECTION_FILE=""      # Example: model_evaluation_results/resnet18_selection.json
 NUM_SAMPLE=10          # Empty means run every entry: NUM_SAMPLE=""
-IMAGENET_VAL_ROOT="/datastore/quanphm/datasets/ImageNet/val"
-REPLACE_FROM_ROOT="/datastore/elo/quanphm/dataset/ImageNet1K/val"
+REPLACE_FROM_ROOT="/datastore/elo/quanphm/dataset/ImageNet1K/val/"
+IMAGENET_VAL_ROOT="/Data/khoatn/Adversarial-Robustness-Grad-Eclip/imagenetval_1k"
 
 OUTPUT_ROOT="outputs/qd_comparison"
 EXPLAIN_METHOD="simple_gradient"
