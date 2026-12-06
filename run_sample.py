@@ -194,10 +194,14 @@ def _save_qd_elites(attacker, result, model, explain_fn, normalize, target, outp
     output_dir.mkdir(parents=True, exist_ok=True)
     if not isinstance(attacker, QualityDiversity):
         best_by_cell = {}
-        for candidate in result.elites:
-            scores = _candidate_scores(candidate)
+        candidate_scores = [
+            (candidate, _candidate_scores(candidate)) for candidate in result.elites
+        ]
+        for candidate, scores in candidate_scores:
             cell = _descriptor_cell(
-                scores["faithfulness"], scores["confidence"], attacker.params["qd_grid"]
+                scores["faithfulness"],
+                scores["confidence"],
+                attacker.params["qd_grid"],
             )
             incumbent = best_by_cell.get(cell)
             if incumbent is None or scores["quality"] > incumbent[2]["quality"]:
@@ -252,11 +256,11 @@ def _save_qd_elites(attacker, result, model, explain_fn, normalize, target, outp
 
 def _descriptor_cell(faithfulness, confidence, grid_shape):
     descriptors = (
-        float(torch.clamp(faithfulness, 0.0, 1.0)),
-        float(torch.clamp(confidence, 0.0, 1.0)),
+        faithfulness.clamp(0.0, 1.0),
+        confidence.clamp(0.0, 1.0),
     )
     return tuple(
-        min(int(value * size), size - 1)
+        min(int(float(value) * size), size - 1)
         for value, size in zip(descriptors, grid_shape)
     )
 
@@ -288,10 +292,14 @@ def _save_qd_grid(attacker, result, output_dir):
             occupancy[cell[0], cell[1]] = 1
     else:
         best_by_cell = {}
-        for candidate in result.elites:
-            scores = _candidate_scores(candidate)
+        candidate_scores = [
+            (candidate, _candidate_scores(candidate)) for candidate in result.elites
+        ]
+        for candidate, scores in candidate_scores:
             cell = _descriptor_cell(
-                scores["faithfulness"], scores["confidence"], grid_shape
+                scores["faithfulness"],
+                scores["confidence"],
+                grid_shape,
             )
             if cell not in best_by_cell or scores["quality"] > best_by_cell[cell]["quality"]:
                 best_by_cell[cell] = scores
@@ -309,6 +317,7 @@ def _save_qd_grid(attacker, result, output_dir):
             "grid_shape": grid_shape,
             "row_descriptor": "faithfulness",
             "column_descriptor": "confidence",
+            "axes": "raw descriptors in [0, 1]",
         },
         tensor_path,
     )
@@ -328,7 +337,11 @@ def _save_qd_grid(attacker, result, output_dir):
     )
     axis.set_xlabel("Target-class confidence")
     axis.set_ylabel("Faithfulness")
-    axis.set_title("QD Elite Map")
+    axis.set_title(
+        "QD Elite Map"
+        if isinstance(attacker, QualityDiversity)
+        else "GA Elite Map"
+    )
     axis.set_xlim(0.0, 1.0)
     axis.set_ylim(0.0, 1.0)
     figure.colorbar(image, ax=axis, label="Quality = 1 - Jaccard similarity")

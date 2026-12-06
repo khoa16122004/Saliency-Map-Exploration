@@ -79,14 +79,62 @@ class QualityDiversity:
         Population.attach_metrics(population, metrics)
         return metrics
 
+    def _frontier_weights(self, entries):
+        # Elites with empty neighboring cells get larger weights, steering
+        # reproduction toward unexplored ("chưa đậm") regions of the map.
+        weights = []
+        for entry in entries:
+            row, column = entry.cell
+            empty_neighbors = 0
+            for d_row in (-1, 0, 1):
+                for d_column in (-1, 0, 1):
+                    if d_row == 0 and d_column == 0:
+                        continue
+                    neighbor = (row + d_row, column + d_column)
+                    if not (
+                        0 <= neighbor[0] < self.grid_shape[0]
+                        and 0 <= neighbor[1] < self.grid_shape[1]
+                    ):
+                        continue
+                    if neighbor not in self.archive:
+                        empty_neighbors += 1
+            weights.append(1.0 + float(empty_neighbors))
+        return weights
+
+    def _random_solutions(self, count):
+        if count <= 0:
+            return []
+        return init_population(
+            pop_size=count,
+            x_tensor=self.params["x_tensor"],
+            eps=self.params["eps"],
+            p_size=self.params["p_size"],
+            zero_prob=self.params["zero_probability"],
+            all_pixels=self.params["all_pixels"],
+            pixel_probs=self.init_pixel_probs,
+        )
+
     def _parents(self):
-        elites = [entry.candidate for entry in self.archive.values()]
-        if not elites:
+        entries = list(self.archive.values())
+        if not entries:
             raise RuntimeError("QD archive is empty")
-        return [
-            (random.choice(elites), random.choice(elites))
-            for _ in range(self.params["pop_size"])
-        ]
+        pop_size = self.params["pop_size"]
+        weights = self._frontier_weights(entries)
+        elites = [entry.candidate for entry in entries]
+
+        # When the archive is still sparse, top up the mating pool with fresh
+        # random solutions instead of recombining the same few elites.
+        random_pool = self._random_solutions(pop_size - len(elites))
+
+        pairs = []
+        for _ in range(pop_size):
+            first = random.choices(elites, weights=weights, k=1)[0]
+            if random_pool and (len(elites) < 2 or random.random() < 0.5):
+                second = random.choice(random_pool)
+            else:
+                second = random.choices(elites, weights=weights, k=1)[0]
+            pairs.append((first, second))
+        return pairs
 
     def _best_elite(self):
         elites = list(self.archive.values())
