@@ -44,7 +44,7 @@ ZERO_PROBABILITY=0.3
 # Objective = lambda * jaccard_similarity + (1 - lambda) * (1 - confidence)
 GA_LAMBDAS="1.0"
 
-# MAP-Elites descriptors: overlap with clean salient region x dispersion.
+# MAP-Elites descriptors: salient-region overlap x target-class confidence.
 QD_GRID="10,10"
 SKIP_QD=false
 REPLACE_EXISTING=false

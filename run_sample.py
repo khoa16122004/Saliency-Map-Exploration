@@ -73,7 +73,7 @@ def parse_args():
     parser.add_argument(
         "--qd-grid",
         default="10,10",
-        help="Salient-overlap x dispersion MAP-Elites grid",
+        help="Salient-overlap x confidence MAP-Elites grid",
     )
     parser.add_argument("--operator-strategy", choices=["uniform"], default="uniform")
     parser.add_argument(
@@ -195,7 +195,7 @@ def _save_qd_elites(attacker, result, model, explain_fn, normalize, target, outp
         for candidate, scores in candidate_scores:
             cell = _descriptor_cell(
                 scores["salient_overlap"],
-                scores["dispersion"],
+                scores["confidence"],
                 attacker.params["qd_grid"],
             )
             incumbent = best_by_cell.get(cell)
@@ -249,10 +249,10 @@ def _save_qd_elites(attacker, result, model, explain_fn, normalize, target, outp
     return records
 
 
-def _descriptor_cell(salient_overlap, dispersion, grid_shape):
+def _descriptor_cell(salient_overlap, confidence, grid_shape):
     descriptors = (
         (salient_overlap / OVERLAP_DESCRIPTOR_MAX).clamp(0.0, 1.0),
-        dispersion.clamp(0.0, 1.0),
+        confidence.clamp(0.0, 1.0),
     )
     return tuple(
         min(int(float(value) * size), size - 1)
@@ -294,7 +294,7 @@ def _save_qd_grid(attacker, result, output_dir):
         for candidate, scores in candidate_scores:
             cell = _descriptor_cell(
                 scores["salient_overlap"],
-                scores["dispersion"],
+                scores["confidence"],
                 grid_shape,
             )
             if cell not in best_by_cell or scores["quality"] > best_by_cell[cell]["quality"]:
@@ -312,7 +312,7 @@ def _save_qd_grid(attacker, result, output_dir):
             "occupancy": occupancy,
             "grid_shape": grid_shape,
             "row_descriptor": "salient_overlap",
-            "column_descriptor": "dispersion",
+            "column_descriptor": "confidence",
             "row_axis_range": [0.0, OVERLAP_DESCRIPTOR_MAX],
             "column_axis_range": [0.0, 1.0],
             "axes": "overlap rescaled to its axis range; values above saturate",
@@ -333,7 +333,7 @@ def _save_qd_grid(attacker, result, output_dir):
         vmax=1.0,
         interpolation="nearest",
     )
-    axis.set_xlabel("Perturbation dispersion (clustered → scattered)")
+    axis.set_xlabel("Target-class confidence")
     axis.set_ylabel(
         f"Overlap with clean salient region (capped at {OVERLAP_DESCRIPTOR_MAX:g})"
     )
@@ -350,7 +350,7 @@ def _save_qd_grid(attacker, result, output_dir):
     plt.close(figure)
     with open(csv_path, "w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
-        writer.writerow(["overlap_cell", "dispersion_cell", "quality", "occupied"])
+        writer.writerow(["overlap_cell", "confidence_cell", "quality", "occupied"])
         for row in range(height):
             for column in range(width):
                 value = quality[row, column]

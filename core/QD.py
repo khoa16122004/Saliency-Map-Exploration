@@ -42,7 +42,7 @@ class QualityDiversity:
             return
         for index in range(len(population)):
             cell = self._cell(
-                metrics.salient_overlap[index], metrics.dispersion[index]
+                metrics.salient_overlap[index], metrics.confidence[index]
             )
             tqdm.write(
                 f"[QD it={iteration} cand={index}] "
@@ -55,10 +55,10 @@ class QualityDiversity:
                 f"keep_class={bool(metrics.preserves_class[index].item())}"
             )
 
-    def _cell(self, salient_overlap, dispersion):
+    def _cell(self, salient_overlap, confidence):
         descriptors = (
             (salient_overlap / OVERLAP_DESCRIPTOR_MAX).clamp(0.0, 1.0),
-            dispersion.clamp(0.0, 1.0),
+            confidence.clamp(0.0, 1.0),
         )
         return tuple(
             min(int(float(value) * size), size - 1)
@@ -82,7 +82,7 @@ class QualityDiversity:
         inserted = 0
         for index, candidate in enumerate(population):
             scores = self._scores(metrics, index)
-            cell = self._cell(scores["salient_overlap"], scores["dispersion"])
+            cell = self._cell(scores["salient_overlap"], scores["confidence"])
             incumbent = self.archive.get(cell)
             if incumbent is None or scores["quality"] > incumbent.scores["quality"]:
                 self.archive[cell] = GridElite(
