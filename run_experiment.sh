@@ -43,9 +43,9 @@ ZERO_PROBABILITY=0.3
 # Objective = lambda * jaccard_similarity + (1 - lambda) * (1 - confidence)
 GA_LAMBDAS="1.0"
 
-# MAP-Elites descriptors are faithfulness x target-class confidence.
+# MAP-Elites descriptors are saliency-map entropy x target-class confidence.
 QD_GRID="5,5"
-FAITHFULNESS_FRACTIONS="0.2,0.4,0.6,0.8,1.0"  # 5 masked images/candidate.
+FAITHFULNESS_FRACTIONS="0.2,0.4,0.6,0.8,1.0"  # Only used for final reporting.
 SKIP_QD=false
 REPLACE_EXISTING=false
 VERBOSE=true           # Print per-candidate scores every generation.

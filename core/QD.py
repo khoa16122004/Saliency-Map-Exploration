@@ -37,21 +37,21 @@ class QualityDiversity:
             return
         for index in range(len(population)):
             cell = self._cell(
-                metrics.faithfulness[index], metrics.confidence[index]
+                metrics.map_entropy[index], metrics.confidence[index]
             )
             tqdm.write(
                 f"[QD it={iteration} cand={index}] "
                 f"quality={float(metrics.quality[index]):.4f} "
                 f"jac_sim={float(metrics.jaccard_similarity[index]):.4f} "
                 f"conf={float(metrics.confidence[index]):.4f} "
-                f"faith={float(metrics.faithfulness[index]):.4f} "
+                f"entropy={float(metrics.map_entropy[index]):.4f} "
                 f"cell={cell} "
                 f"keep_class={bool(metrics.preserves_class[index].item())}"
             )
 
-    def _cell(self, faithfulness, confidence):
+    def _cell(self, map_entropy, confidence):
         descriptors = (
-            faithfulness.clamp(0.0, 1.0),
+            map_entropy.clamp(0.0, 1.0),
             confidence.clamp(0.0, 1.0),
         )
         return tuple(
@@ -66,6 +66,7 @@ class QualityDiversity:
             "quality": metrics.quality[index],
             "confidence": metrics.confidence[index],
             "faithfulness": metrics.faithfulness[index],
+            "map_entropy": metrics.map_entropy[index],
             "weighted_loss": metrics.jaccard_loss[index],
             "predicted_label": metrics.predicted_labels[index],
             "preserves_class": bool(metrics.preserves_class[index].item()),
@@ -75,7 +76,7 @@ class QualityDiversity:
         inserted = 0
         for index, candidate in enumerate(population):
             scores = self._scores(metrics, index)
-            cell = self._cell(scores["faithfulness"], scores["confidence"])
+            cell = self._cell(scores["map_entropy"], scores["confidence"])
             incumbent = self.archive.get(cell)
             if incumbent is None or scores["quality"] > incumbent.scores["quality"]:
                 self.archive[cell] = GridElite(
@@ -91,8 +92,10 @@ class QualityDiversity:
         images = torch.stack(
             [candidate.generate_adv_image() for candidate in population]
         )
+        # Descriptors (entropy, confidence) need no masked forwards, so skip
+        # faithfulness during search; it is reported once on final outputs.
         metrics = self.params["fitness"].evaluate(
-            images, compute_faithfulness=True
+            images, compute_faithfulness=False
         )
         Population.attach_metrics(population, metrics)
         return metrics

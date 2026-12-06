@@ -73,7 +73,7 @@ def parse_args():
     parser.add_argument(
         "--qd-grid",
         default="10,10",
-        help="Faithfulness x confidence MAP-Elites grid",
+        help="Map-entropy x confidence MAP-Elites grid",
     )
     parser.add_argument(
         "--faithfulness-fractions",
@@ -204,7 +204,7 @@ def _save_qd_elites(attacker, result, model, explain_fn, normalize, target, outp
         ]
         for candidate, scores in candidate_scores:
             cell = _descriptor_cell(
-                scores["faithfulness"],
+                scores["map_entropy"],
                 scores["confidence"],
                 attacker.params["qd_grid"],
             )
@@ -259,9 +259,9 @@ def _save_qd_elites(attacker, result, model, explain_fn, normalize, target, outp
     return records
 
 
-def _descriptor_cell(faithfulness, confidence, grid_shape):
+def _descriptor_cell(map_entropy, confidence, grid_shape):
     descriptors = (
-        faithfulness.clamp(0.0, 1.0),
+        map_entropy.clamp(0.0, 1.0),
         confidence.clamp(0.0, 1.0),
     )
     return tuple(
@@ -276,7 +276,7 @@ def _candidate_scores(candidate):
         "jaccard_similarity": 1.0 - candidate.jaccard_loss,
         "quality": candidate.quality,
         "confidence": candidate.confidence,
-        "faithfulness": candidate.faithfulness,
+        "map_entropy": candidate.map_entropy,
         "predicted_label": candidate.pred_label,
         "preserves_class": not candidate.is_adversarial,
     }
@@ -302,7 +302,7 @@ def _save_qd_grid(attacker, result, output_dir):
         ]
         for candidate, scores in candidate_scores:
             cell = _descriptor_cell(
-                scores["faithfulness"],
+                scores["map_entropy"],
                 scores["confidence"],
                 grid_shape,
             )
@@ -320,7 +320,7 @@ def _save_qd_grid(attacker, result, output_dir):
             "quality": quality,
             "occupancy": occupancy,
             "grid_shape": grid_shape,
-            "row_descriptor": "faithfulness",
+            "row_descriptor": "map_entropy",
             "column_descriptor": "confidence",
             "axes": "raw descriptors in [0, 1]",
         },
@@ -341,7 +341,7 @@ def _save_qd_grid(attacker, result, output_dir):
         interpolation="nearest",
     )
     axis.set_xlabel("Target-class confidence")
-    axis.set_ylabel("Faithfulness")
+    axis.set_ylabel("Saliency map entropy")
     axis.set_title(
         "QD Elite Map"
         if isinstance(attacker, QualityDiversity)
@@ -355,7 +355,7 @@ def _save_qd_grid(attacker, result, output_dir):
     plt.close(figure)
     with open(csv_path, "w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
-        writer.writerow(["faithfulness_cell", "confidence_cell", "quality", "occupied"])
+        writer.writerow(["entropy_cell", "confidence_cell", "quality", "occupied"])
         for row in range(height):
             for column in range(width):
                 value = quality[row, column]
@@ -419,6 +419,7 @@ def _run_approach(
         "quality": float(final_metrics.quality[0].cpu()),
         "confidence": float(final_metrics.confidence[0].cpu()),
         "faithfulness": float(final_metrics.faithfulness[0].cpu()),
+        "map_entropy": float(final_metrics.map_entropy[0].cpu()),
         "predicted_label": int(final_metrics.predicted_labels[0]),
         "preserves_class": bool(final_metrics.preserves_class[0]),
     }

@@ -10,6 +10,7 @@ class EvaluationBatch:
     jaccard_loss: torch.Tensor
     confidence: torch.Tensor
     faithfulness: torch.Tensor
+    map_entropy: torch.Tensor
     predicted_labels: torch.Tensor
     preserves_class: torch.Tensor
 
@@ -120,6 +121,17 @@ class QualityDiversityFitness:
         )
         return drops.mean(dim=1).clamp(0.0, 1.0)
 
+    def cal_map_entropy(self, saliency_maps):
+        # Normalized Shannon entropy of the saliency distribution in [0, 1]:
+        # low = mass concentrated in few pixels, high = diffuse map.
+        flat = saliency_maps.flatten(start_dim=1).clamp_min(0.0)
+        probabilities = flat / (flat.sum(dim=1, keepdim=True) + self.eps)
+        entropy = -(probabilities * (probabilities + self.eps).log()).sum(dim=1)
+        max_entropy = torch.log(
+            torch.tensor(float(flat.size(1)), device=flat.device)
+        )
+        return (entropy / max_entropy).clamp(0.0, 1.0)
+
     def _evaluate_batch(self, images, compute_faithfulness):
         saliency_maps, logits = self.explain_method(
             self.model, images, self.normalize, self.y_true
@@ -139,6 +151,7 @@ class QualityDiversityFitness:
             jaccard_loss=(1.0 - jaccard_similarity).detach(),
             confidence=confidence.detach(),
             faithfulness=faithfulness.detach(),
+            map_entropy=self.cal_map_entropy(saliency_maps).detach(),
             predicted_labels=predicted_labels.detach(),
             preserves_class=(predicted_labels == target).detach(),
         )

@@ -51,7 +51,7 @@ class Weighted_Sum_GA:
                 f"loss={float(objective[index]):.4f} "
                 f"jac_sim={float(metrics.jaccard_similarity[index]):.4f} "
                 f"conf={float(metrics.confidence[index]):.4f} "
-                f"faith={float(metrics.faithfulness[index]):.4f} "
+                f"entropy={float(metrics.map_entropy[index]):.4f} "
                 f"keep_class={bool(metrics.preserves_class[index].item())}"
             )
 
@@ -60,7 +60,7 @@ class Weighted_Sum_GA:
             [solution.generate_adv_image() for solution in population.population]
         )
         metrics = self.params["fitness"].evaluate(
-            images, compute_faithfulness=True
+            images, compute_faithfulness=False
         )
         Population.attach_metrics(population.population, metrics)
         return metrics, self._objective(metrics)
@@ -77,7 +77,7 @@ class Weighted_Sum_GA:
             "jaccard_similarity": metrics.jaccard_similarity[index],
             "quality": metrics.quality[index],
             "confidence": metrics.confidence[index],
-            "faithfulness": metrics.faithfulness[index],
+            "map_entropy": metrics.map_entropy[index],
             "weighted_loss": objective[index],
             "predicted_label": metrics.predicted_labels[index],
             "preserves_class": bool(metrics.preserves_class[index].item()),
