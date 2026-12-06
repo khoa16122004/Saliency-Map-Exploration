@@ -18,7 +18,7 @@ if CORE_DIR not in sys.path:
     sys.path.insert(0, CORE_DIR)
 
 from LossFunctions import QualityDiversityFitness
-from QD import QualityDiversity
+from QD import OVERLAP_DESCRIPTOR_MAX, QualityDiversity
 from util import get_explainable_method, get_torchvision_model
 from weightedSUM_GA import Weighted_Sum_GA
 
@@ -251,7 +251,7 @@ def _save_qd_elites(attacker, result, model, explain_fn, normalize, target, outp
 
 def _descriptor_cell(salient_overlap, dispersion, grid_shape):
     descriptors = (
-        salient_overlap.clamp(0.0, 1.0),
+        (salient_overlap / OVERLAP_DESCRIPTOR_MAX).clamp(0.0, 1.0),
         dispersion.clamp(0.0, 1.0),
     )
     return tuple(
@@ -313,7 +313,9 @@ def _save_qd_grid(attacker, result, output_dir):
             "grid_shape": grid_shape,
             "row_descriptor": "salient_overlap",
             "column_descriptor": "dispersion",
-            "axes": "raw descriptors in [0, 1]",
+            "row_axis_range": [0.0, OVERLAP_DESCRIPTOR_MAX],
+            "column_axis_range": [0.0, 1.0],
+            "axes": "overlap rescaled to its axis range; values above saturate",
         },
         tensor_path,
     )
@@ -324,7 +326,7 @@ def _save_qd_grid(attacker, result, output_dir):
     image = axis.imshow(
         plotted,
         origin="upper",
-        extent=(0.0, 1.0, 1.0, 0.0),
+        extent=(0.0, 1.0, OVERLAP_DESCRIPTOR_MAX, 0.0),
         aspect="auto",
         cmap="magma",
         vmin=0.0,
@@ -332,14 +334,16 @@ def _save_qd_grid(attacker, result, output_dir):
         interpolation="nearest",
     )
     axis.set_xlabel("Perturbation dispersion (clustered → scattered)")
-    axis.set_ylabel("Overlap with clean salient region")
+    axis.set_ylabel(
+        f"Overlap with clean salient region (capped at {OVERLAP_DESCRIPTOR_MAX:g})"
+    )
     axis.set_title(
         "QD Elite Map"
         if isinstance(attacker, QualityDiversity)
         else "GA Elite Map"
     )
     axis.set_xlim(0.0, 1.0)
-    axis.set_ylim(1.0, 0.0)
+    axis.set_ylim(OVERLAP_DESCRIPTOR_MAX, 0.0)
     figure.colorbar(image, ax=axis, label="Quality = 1 - Jaccard similarity")
     figure.tight_layout()
     figure.savefig(image_path, dpi=180)

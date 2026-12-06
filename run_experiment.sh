@@ -16,7 +16,7 @@ DEVICE="cuda"          # cpu | cuda
 SEED=0
 
 # Sample mode. Add more space-separated paths for a few-sample comparison.
-IMAGES=("/Data/khoatn/Adversarial-Robustness-Grad-Eclip/imagenetval_1k/n01981276/ILSVRC2012_val_00002190.JPEG")
+IMAGES=("/Data/khoatn/Adversarial-Robustness-Grad-Eclip/imagenetval_1k/n04552348/ILSVRC2012_val_00004879.JPEG")
 
 
 # Batch mode.
@@ -45,7 +45,7 @@ ZERO_PROBABILITY=0.3
 GA_LAMBDAS="1.0"
 
 # MAP-Elites descriptors: overlap with clean salient region x dispersion.
-QD_GRID="5,5"
+QD_GRID="10,10"
 SKIP_QD=false
 REPLACE_EXISTING=false
 VERBOSE=true           # Print per-candidate scores every generation.

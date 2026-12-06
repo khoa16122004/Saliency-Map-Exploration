@@ -8,6 +8,11 @@ from operators import generate_offspring, init_population
 from Solutions import Population
 from weightedSUM_GA import SearchResult
 
+# The salient-overlap descriptor concentrates near its random baseline
+# (~0.10), so the grid axis spans [0, OVERLAP_DESCRIPTOR_MAX] instead of
+# [0, 1]; larger values saturate into the last cell.
+OVERLAP_DESCRIPTOR_MAX = 0.2
+
 
 @dataclass
 class GridElite:
@@ -52,7 +57,7 @@ class QualityDiversity:
 
     def _cell(self, salient_overlap, dispersion):
         descriptors = (
-            salient_overlap.clamp(0.0, 1.0),
+            (salient_overlap / OVERLAP_DESCRIPTOR_MAX).clamp(0.0, 1.0),
             dispersion.clamp(0.0, 1.0),
         )
         return tuple(
