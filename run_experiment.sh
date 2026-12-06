@@ -48,6 +48,7 @@ QD_GRID="10,10"
 FAITHFULNESS_FRACTIONS="0.2,0.4,0.6,0.8,1.0"  # 5 masked images/candidate.
 SKIP_QD=false
 REPLACE_EXISTING=false
+VERBOSE=true           # Print per-candidate scores every generation.
 
 # ============================================================
 # SCRIPT
@@ -79,6 +80,9 @@ if [[ -n "$LABEL" ]]; then
 fi
 if [[ "$SKIP_QD" == true ]]; then
   common_args+=("--skip-qd")
+fi
+if [[ "$VERBOSE" == true ]]; then
+  common_args+=("--verbose")
 fi
 
 case "$MODE" in
@@ -136,6 +140,9 @@ case "$MODE" in
     fi
     if [[ "$SKIP_QD" == true ]]; then
       batch_common+=("--skip-qd")
+    fi
+    if [[ "$VERBOSE" == true ]]; then
+      batch_common+=("--verbose")
     fi
     "$PYTHON_BIN" run_batch.py "${batch_args[@]}" "${batch_common[@]}"
     ;;

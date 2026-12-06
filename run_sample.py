@@ -90,6 +90,11 @@ def parse_args():
     parser.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Print per-candidate scores every generation",
+    )
+    parser.add_argument(
         "--skip-qd", action="store_true", help="Run only the weighted-GA baselines"
     )
     args = parser.parse_args()
@@ -388,6 +393,7 @@ def _search_params(args, x_tensor, fitness):
         "saliency_temperature": args.saliency_temperature,
         "device": args.device,
         "qd_grid": args.qd_grid,
+        "verbose": getattr(args, "verbose", False),
     }
 
 

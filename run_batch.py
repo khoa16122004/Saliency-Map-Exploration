@@ -62,6 +62,7 @@ def parse_args():
     )
     parser.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--verbose", action="store_true")
     parser.add_argument("--skip-qd", action="store_true")
     args = parser.parse_args()
     args.ga_lambdas = _parse_float_list(args.ga_lambdas, "--ga-lambdas")

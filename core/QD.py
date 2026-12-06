@@ -30,6 +30,24 @@ class QualityDiversity:
             raise ValueError("qd_grid must contain two positive dimensions")
         self.archive = {}
         self.init_pixel_probs = None
+        self.verbose = bool(params.get("verbose", False))
+
+    def _log_candidates(self, iteration, metrics, population):
+        if not self.verbose:
+            return
+        for index in range(len(population)):
+            cell = self._cell(
+                metrics.faithfulness[index], metrics.confidence[index]
+            )
+            tqdm.write(
+                f"[QD it={iteration} cand={index}] "
+                f"quality={float(metrics.quality[index]):.4f} "
+                f"jac_sim={float(metrics.jaccard_similarity[index]):.4f} "
+                f"conf={float(metrics.confidence[index]):.4f} "
+                f"faith={float(metrics.faithfulness[index]):.4f} "
+                f"cell={cell} "
+                f"keep_class={bool(metrics.preserves_class[index].item())}"
+            )
 
     def _cell(self, faithfulness, confidence):
         descriptors = (
@@ -159,6 +177,7 @@ class QualityDiversity:
             pixel_probs=self.init_pixel_probs,
         )
         metrics = self._evaluate(population)
+        self._log_candidates(0, metrics, population)
         inserted = self._insert(population, metrics)
         history = [
             {
@@ -184,6 +203,7 @@ class QualityDiversity:
                 zero_prob=self.params["zero_probability"],
             )
             metrics = self._evaluate(offspring)
+            self._log_candidates(iteration, metrics, offspring)
             inserted = self._insert(offspring, metrics)
             history.append(
                 {

@@ -28,6 +28,7 @@ class Weighted_Sum_GA:
         if not 0.0 <= self.lambda_jaccard <= 1.0:
             raise ValueError("lambda_jaccard must be in [0, 1]")
         self.init_pixel_probs = None
+        self.verbose = bool(params.get("verbose", False))
         if params.get("operator_strategy", "uniform") == "saliency_guided":
             self.init_pixel_probs = build_pixel_sampling_probs(
                 params["fitness"].saliency_true[0],
@@ -40,6 +41,19 @@ class Weighted_Sum_GA:
             self.lambda_jaccard * metrics.jaccard_similarity
             + (1.0 - self.lambda_jaccard) * (1.0 - metrics.confidence)
         )
+
+    def _log_candidates(self, iteration, metrics, objective):
+        if not self.verbose:
+            return
+        for index in range(objective.numel()):
+            tqdm.write(
+                f"[GA l={self.lambda_jaccard:g} it={iteration} cand={index}] "
+                f"loss={float(objective[index]):.4f} "
+                f"jac_sim={float(metrics.jaccard_similarity[index]):.4f} "
+                f"conf={float(metrics.confidence[index]):.4f} "
+                f"faith={float(metrics.faithfulness[index]):.4f} "
+                f"keep_class={bool(metrics.preserves_class[index].item())}"
+            )
 
     def _evaluate_population(self, population):
         images = torch.stack(
@@ -104,6 +118,7 @@ class Weighted_Sum_GA:
         )
         population = Population(initial, self.params["fitness"])
         metrics, objective = self._evaluate_population(population)
+        self._log_candidates(0, metrics, objective)
         global_best, global_scores = self._select_best(
             population, metrics, objective
         )
@@ -136,6 +151,7 @@ class Weighted_Sum_GA:
             offspring_metrics, offspring_objective = self._evaluate_population(
                 Population(offspring, self.params["fitness"])
             )
+            self._log_candidates(iteration, offspring_metrics, offspring_objective)
             pool = population.population + offspring
             pool_objective = torch.cat((objective, offspring_objective))
             pool_metrics = Population.merge_metrics(metrics, offspring_metrics)
