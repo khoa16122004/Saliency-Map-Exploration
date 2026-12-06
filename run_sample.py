@@ -211,26 +211,31 @@ def _save_qd_elites(attacker, result, model, explain_fn, normalize, target, outp
     records = []
     for rank, (cell, candidate, saved_scores, saved_map) in enumerate(candidates):
         name = "best_elite" if cell is None else f"cell_{cell[0]}_{cell[1]}"
+        cell_dir = output_dir / name
+        cell_dir.mkdir(parents=True, exist_ok=True)
         image = candidate.generate_adv_image()
         if saved_map is None:
             saliency, _ = explain_fn(model, image.unsqueeze(0), normalize, target)
             saliency = saliency[0]
         else:
             saliency = saved_map
-        map_path = output_dir / f"{name}_map.png"
-        image_path = output_dir / f"{name}_image.png"
+        map_path = cell_dir / "saliency_map.png"
+        image_path = cell_dir / "candidate.png"
         _save_saliency_map(saliency, str(map_path))
         save_image(image.detach().cpu(), image_path)
-        torch.save(saliency.detach().float().cpu(), output_dir / f"{name}_map.pt")
-        records.append(
-            {
-                "rank": rank,
-                "cell": list(cell) if cell is not None else None,
-                "scores": _scalar_scores(saved_scores),
-                "image": str(image_path),
-                "map": str(map_path),
-            }
-        )
+        tensor_path = cell_dir / "saliency_map.pt"
+        torch.save(saliency.detach().float().cpu(), tensor_path)
+        record = {
+            "rank": rank,
+            "cell": list(cell) if cell is not None else None,
+            "scores": _scalar_scores(saved_scores),
+            "image": str(image_path),
+            "map": str(map_path),
+            "map_tensor": str(tensor_path),
+        }
+        with open(cell_dir / "metrics.json", "w", encoding="utf-8") as handle:
+            json.dump(record, handle, indent=2, ensure_ascii=False)
+        records.append(record)
     return records
 
 
