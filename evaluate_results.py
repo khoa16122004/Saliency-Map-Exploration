@@ -165,48 +165,93 @@ def aggregate(records):
                 if member.get("preserves_class") is not None]
         if keep:
             row["keep_class_rate"] = float(np.mean(keep))
+        # A run counts as "zero" when the attack found nothing useful:
+        # no map change (quality ~ 0) or the class was not preserved.
+        row["zero_count"] = sum(
+            1
+            for member in members
+            if (member.get("quality") or 0.0) <= 1e-6
+            or member.get("preserves_class") is False
+        )
         rows.append(row)
-    return rows
+    return _sort_rows(rows)
 
 
-def _fmt(row, metric, digits=3):
+def _approach_sort_key(approach):
+    if approach.startswith("ga_lambda_"):
+        try:
+            return (0, float(approach.rsplit("_", 1)[-1]))
+        except ValueError:
+            return (0, float("inf"))
+    return (1, 0.0)
+
+
+def _sort_rows(rows):
+    return sorted(
+        rows,
+        key=lambda row: (
+            row["model"],
+            row["explain_method"],
+            *_approach_sort_key(row["approach"]),
+        ),
+    )
+
+
+def _method_label(approach):
+    if approach.startswith("ga_lambda_"):
+        value = approach.rsplit("_", 1)[-1]
+        return f"GA ($\\lambda$={value})"
+    if approach == "qd":
+        return "\\textbf{QD (ours)}"
+    return approach.replace("_", " ")
+
+
+def _fmt_sub(row, metric, digits=2):
     mean = row.get(f"{metric}_mean")
     std = row.get(f"{metric}_std")
     if mean is None:
         return "--"
     if std is None:
         return f"{mean:.{digits}f}"
-    return f"{mean:.{digits}f}$\\pm${std:.{digits}f}"
+    return f"{mean:.{digits}f}$_{{{std:.{digits}f}}}$"
 
 
 def write_latex(rows, output_path, baseline, ours):
-    wanted = {baseline: "GA ($\\lambda$=1)", ours: "QD (ours)"}
     lines = [
         "\\begin{table*}[t]",
         "\\centering",
-        "\\caption{Comparison between the weighted GA baseline and QD."
-        " Coverage, QD Score and Max Score follow standard QD evaluation;"
-        " Spearman is the rank correlation between clean and attacked"
-        " saliency maps (lower is a stronger attack).}",
+        "\\caption{Weighted-GA baselines vs.\\ QD. Coverage is the fraction"
+        " of occupied niches; Spearman is the rank correlation between the"
+        " clean and attacked saliency maps (lower is a stronger attack);"
+        " Confidence is the target-class probability of the final candidate;"
+        " \\#zero counts runs with no useful solution (unchanged map or lost"
+        " class).}",
         "\\label{tab:qd_comparison}",
-        "\\begin{tabular}{lll|ccc|cccc}",
+        "\\begin{tabular}{llcccc}",
         "\\toprule",
-        "Model & Explainer & Method & Coverage$\\uparrow$ & QD Score$\\uparrow$"
-        " & Max Score$\\uparrow$ & Spearman$\\downarrow$ & Jaccard$\\downarrow$"
-        " & Conf.$\\uparrow$ & Keep\\%$\\uparrow$ \\\\",
+        "Methods & Explainer & Coverage $\\uparrow$ & Spearman $\\downarrow$"
+        " & Confidence $\\uparrow$ & \\#zero $\\downarrow$ \\\\",
         "\\midrule",
     ]
+    previous_group = None
+    previous_model = None
     for row in rows:
-        if row["approach"] not in wanted:
-            continue
-        keep = row.get("keep_class_rate")
-        keep_text = f"{100 * keep:.1f}" if keep is not None else "--"
+        group = (row["model"], row["explain_method"])
+        if previous_group is not None and group != previous_group:
+            lines.append("\\midrule")
+        if row["model"] != previous_model:
+            lines.append(
+                f"\\multicolumn{{6}}{{l}}{{\\textit{{{row['model']}}}}} \\\\"
+            )
+            previous_model = row["model"]
+        previous_group = group
+        if row["approach"] == ours:
+            lines.append("\\midrule")
+        explainer = row["explain_method"].replace("_", " ")
         lines.append(
-            f"{row['model']} & {row['explain_method'].replace('_', ' ')} & "
-            f"{wanted[row['approach']]} & {_fmt(row, 'coverage')} & "
-            f"{_fmt(row, 'qd_score', 2)} & {_fmt(row, 'max_score')} & "
-            f"{_fmt(row, 'spearman')} & {_fmt(row, 'jaccard_similarity')} & "
-            f"{_fmt(row, 'confidence')} & {keep_text} \\\\"
+            f"{_method_label(row['approach'])} & {explainer} & "
+            f"{_fmt_sub(row, 'coverage')} & {_fmt_sub(row, 'spearman')} & "
+            f"{_fmt_sub(row, 'confidence')} & {row.get('zero_count', '--')} \\\\"
         )
     lines += ["\\bottomrule", "\\end{tabular}", "\\end{table*}", ""]
     output_path.write_text("\n".join(lines), encoding="utf-8")

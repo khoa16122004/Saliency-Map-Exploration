@@ -60,7 +60,8 @@ def parse_args():
     parser.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--verbose", action="store_true")
-    parser.add_argument("--skip-qd", action="store_true")
+    parser.add_argument("--skip-qd", action="store_true", help="Run GA baselines only")
+    parser.add_argument("--skip-ga", action="store_true", help="Run QD only")
     args = parser.parse_args()
     args.ga_lambdas = _parse_float_list(args.ga_lambdas, "--ga-lambdas")
     args.qd_grid = _parse_int_pair(args.qd_grid, "--qd-grid")
@@ -72,6 +73,8 @@ def parse_args():
         parser.error("--ga-lambdas values must be in [0, 1]")
     if args.eval_batch_size < 1:
         parser.error("--eval-batch-size must be positive")
+    if args.skip_ga and args.skip_qd:
+        parser.error("--skip-ga and --skip-qd cannot both be set")
     return args
 
 
@@ -122,8 +125,11 @@ def run_batch(args):
     model, spatial, normalize = get_torchvision_model(model_name, pretrained=True)
     model = model.to(device).eval()
     explain_fn = get_explainable_method(args.explain_method)
-    output_root = args.output_root / model_name
+    # Results are organized per model and per explanation method so multiple
+    # explainers can be aggregated side by side.
+    output_root = args.output_root / model_name / args.explain_method
     output_root.mkdir(parents=True, exist_ok=True)
+    run_mode = "ga" if args.skip_qd else ("qd" if args.skip_ga else "comparison")
     all_results = []
 
     progress = tqdm(selections, total=len(selections), unit="image")
@@ -132,7 +138,7 @@ def run_batch(args):
             raw_path, class_name, args.imagenet_val_root, args.replace_from_root
         )
         sample_dir = output_root / class_name / image_path.stem
-        report_path = sample_dir / "comparison_summary.json"
+        report_path = sample_dir / f"{run_mode}_summary.json"
         if report_path.exists() and not args.replace:
             all_results.append(
                 json.loads(report_path.read_text(encoding="utf-8"))
@@ -170,7 +176,8 @@ def run_batch(args):
                 evaluation_batch_size=args.eval_batch_size,
             )
             approaches = []
-            for approach_index, value in enumerate(args.ga_lambdas):
+            ga_lambdas = [] if args.skip_ga else args.ga_lambdas
+            for approach_index, value in enumerate(ga_lambdas):
                 seed = args.seed + sample_index * 1000 + approach_index
                 _set_seed(seed)
                 params = _search_params(args, x_tensor, fitness)
@@ -243,11 +250,12 @@ def run_batch(args):
         )
         all_results.append(result)
 
-    report_path = output_root / "batch_report.json"
+    report_path = output_root / f"batch_report_{run_mode}.json"
     report = {
         "selection_file": str(selection_file),
         "model": model_name,
         "explain_method": args.explain_method,
+        "run_mode": run_mode,
         "num_requested": args.num_sample,
         "eval_batch_size": args.eval_batch_size,
         "results": all_results,
