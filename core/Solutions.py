@@ -35,8 +35,9 @@ class Population:
             solution.jaccard_loss = metrics.jaccard_loss[index]
             solution.quality = metrics.quality[index]
             solution.confidence = metrics.confidence[index]
-            solution.faithfulness = metrics.faithfulness[index]
             solution.map_entropy = metrics.map_entropy[index]
+            solution.centroid_row = metrics.centroid_row[index]
+            solution.centroid_col = metrics.centroid_col[index]
             solution.saliency_map = metrics.saliency_maps[index].detach().clone()
             solution.pred_label = int(metrics.predicted_labels[index].item())
             solution.is_adversarial = not bool(metrics.preserves_class[index].item())

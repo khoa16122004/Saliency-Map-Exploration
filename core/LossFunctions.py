@@ -9,8 +9,9 @@ class EvaluationBatch:
     logits: torch.Tensor
     jaccard_loss: torch.Tensor
     confidence: torch.Tensor
-    faithfulness: torch.Tensor
     map_entropy: torch.Tensor
+    centroid_row: torch.Tensor
+    centroid_col: torch.Tensor
     predicted_labels: torch.Tensor
     preserves_class: torch.Tensor
 
@@ -33,13 +34,9 @@ class QualityDiversityFitness:
         normalize,
         y_true,
         explain_method,
-        faithfulness_fractions=(0.2, 0.4, 0.6, 0.8, 1.0),
         evaluation_batch_size=8,
         eps=1e-12,
     ):
-        fractions = tuple(float(value) for value in faithfulness_fractions)
-        if not fractions or not all(0.0 < value <= 1.0 for value in fractions):
-            raise ValueError("faithfulness_fractions values must be in (0, 1]")
         if x_tensor.size(0) != 1:
             raise ValueError("QualityDiversityFitness expects one clean image")
 
@@ -47,7 +44,6 @@ class QualityDiversityFitness:
         self.y_true = y_true
         self.normalize = normalize
         self.explain_method = explain_method
-        self.faithfulness_fractions = fractions
         self.evaluation_batch_size = int(evaluation_batch_size)
         if self.evaluation_batch_size < 1:
             raise ValueError("evaluation_batch_size must be positive")
@@ -57,13 +53,6 @@ class QualityDiversityFitness:
         )
         self.clean_logits = clean_logits.detach()
         self.clean_confidence = self._target_probabilities(clean_logits)
-        flat_order = torch.argsort(
-            self.saliency_true.flatten(), descending=True, dim=0
-        )
-        self.faithfulness_pixels = [
-            flat_order[: max(1, int(flat_order.numel() * fraction))]
-            for fraction in self.faithfulness_fractions
-        ]
 
     def _expanded_target(self, batch_size, device):
         target = self.y_true.to(device=device, dtype=torch.long).flatten()
@@ -87,40 +76,6 @@ class QualityDiversityFitness:
         union = torch.maximum(candidates, reference).sum(dim=1)
         return intersection / (union + self.eps)
 
-    def _masked_images(self, images):
-        masked_images = []
-        for pixels in self.faithfulness_pixels:
-            masked = images.clone()
-            flat = masked.flatten(start_dim=2)
-            flat[:, :, pixels] = 0.0
-            masked_images.append(masked)
-        return torch.stack(masked_images, dim=1)
-
-    def calculate_faithfulness(self, images, confidence=None):
-        if confidence is None:
-            with torch.no_grad():
-                logits = self.model(self.normalize(images))
-            confidence = self._target_probabilities(logits)
-        with torch.no_grad():
-            masked = self._masked_images(images)
-            batch_size, mask_count = masked.shape[:2]
-            masked_flat = masked.flatten(start_dim=0, end_dim=1)
-            masked_confidences = []
-            for start in range(0, masked_flat.size(0), self.evaluation_batch_size):
-                masked_logits = self.model(
-                    self.normalize(
-                        masked_flat[start : start + self.evaluation_batch_size]
-                    )
-                )
-                masked_confidences.append(
-                    self._target_probabilities(masked_logits)
-                )
-        masked_confidence = torch.cat(masked_confidences)
-        drops = confidence.unsqueeze(1) - masked_confidence.view(
-            batch_size, mask_count
-        )
-        return drops.mean(dim=1).clamp(0.0, 1.0)
-
     def cal_map_entropy(self, saliency_maps):
         # Normalized Shannon entropy of the saliency distribution in [0, 1]:
         # low = mass concentrated in few pixels, high = diffuse map.
@@ -132,37 +87,47 @@ class QualityDiversityFitness:
         )
         return (entropy / max_entropy).clamp(0.0, 1.0)
 
-    def _evaluate_batch(self, images, compute_faithfulness):
+    def cal_map_centroid(self, saliency_maps):
+        # Mass center of the saliency distribution, normalized to [0, 1]:
+        # (0, 0) is the top-left corner, (1, 1) the bottom-right corner.
+        maps = saliency_maps.clamp_min(0.0)
+        height, width = maps.shape[-2:]
+        total = maps.flatten(start_dim=1).sum(dim=1) + self.eps
+        rows = torch.arange(height, device=maps.device, dtype=maps.dtype)
+        cols = torch.arange(width, device=maps.device, dtype=maps.dtype)
+        row_mass = maps.sum(dim=-1)  # [B, H]
+        col_mass = maps.sum(dim=-2)  # [B, W]
+        centroid_row = (row_mass * rows).sum(dim=1) / total / max(height - 1, 1)
+        centroid_col = (col_mass * cols).sum(dim=1) / total / max(width - 1, 1)
+        return centroid_row.clamp(0.0, 1.0), centroid_col.clamp(0.0, 1.0)
+
+    def _evaluate_batch(self, images):
         saliency_maps, logits = self.explain_method(
             self.model, images, self.normalize, self.y_true
         )
         confidence = self._target_probabilities(logits)
-        faithfulness = (
-            self.calculate_faithfulness(images, confidence)
-            if compute_faithfulness
-            else torch.zeros_like(confidence)
-        )
         predicted_labels = logits.argmax(dim=1)
         target = self._expanded_target(logits.size(0), logits.device)
         jaccard_similarity = self.cal_jaccard_similarity(saliency_maps)
+        centroid_row, centroid_col = self.cal_map_centroid(saliency_maps)
         return EvaluationBatch(
             saliency_maps=saliency_maps.detach(),
             logits=logits.detach(),
             jaccard_loss=(1.0 - jaccard_similarity).detach(),
             confidence=confidence.detach(),
-            faithfulness=faithfulness.detach(),
             map_entropy=self.cal_map_entropy(saliency_maps).detach(),
+            centroid_row=centroid_row.detach(),
+            centroid_col=centroid_col.detach(),
             predicted_labels=predicted_labels.detach(),
             preserves_class=(predicted_labels == target).detach(),
         )
 
-    def evaluate(self, images, compute_faithfulness=True):
+    def evaluate(self, images):
         if images.size(0) <= self.evaluation_batch_size:
-            return self._evaluate_batch(images, compute_faithfulness)
+            return self._evaluate_batch(images)
         batches = [
             self._evaluate_batch(
-                images[start : start + self.evaluation_batch_size],
-                compute_faithfulness,
+                images[start : start + self.evaluation_batch_size]
             )
             for start in range(0, images.size(0), self.evaluation_batch_size)
         ]

@@ -73,12 +73,7 @@ def parse_args():
     parser.add_argument(
         "--qd-grid",
         default="10,10",
-        help="Map-entropy x confidence MAP-Elites grid",
-    )
-    parser.add_argument(
-        "--faithfulness-fractions",
-        default="0.2,0.4,0.6,0.8,1.0",
-        help="Comma-separated cumulative deletion fractions, e.g. 0.1,0.5",
+        help="Attention-centroid Y x X MAP-Elites grid",
     )
     parser.add_argument("--operator-strategy", choices=["uniform"], default="uniform")
     parser.add_argument(
@@ -101,13 +96,8 @@ def parse_args():
 
     args.ga_lambdas = _parse_float_list(args.ga_lambdas, "--ga-lambdas")
     args.qd_grid = _parse_int_pair(args.qd_grid, "--qd-grid")
-    args.faithfulness_fractions = _parse_float_list(
-        args.faithfulness_fractions, "--faithfulness-fractions"
-    )
     if not all(0.0 <= value <= 1.0 for value in args.ga_lambdas):
         parser.error("--ga-lambdas values must be in [0, 1]")
-    if not all(0.0 < value <= 1.0 for value in args.faithfulness_fractions):
-        parser.error("--faithfulness-fractions values must be in (0, 1]")
     if min(args.qd_grid) < 1:
         parser.error("--qd-grid dimensions must be positive")
     if args.eval_batch_size < 1:
@@ -204,8 +194,8 @@ def _save_qd_elites(attacker, result, model, explain_fn, normalize, target, outp
         ]
         for candidate, scores in candidate_scores:
             cell = _descriptor_cell(
-                scores["map_entropy"],
-                scores["confidence"],
+                scores["centroid_row"],
+                scores["centroid_col"],
                 attacker.params["qd_grid"],
             )
             incumbent = best_by_cell.get(cell)
@@ -259,10 +249,10 @@ def _save_qd_elites(attacker, result, model, explain_fn, normalize, target, outp
     return records
 
 
-def _descriptor_cell(map_entropy, confidence, grid_shape):
+def _descriptor_cell(centroid_row, centroid_col, grid_shape):
     descriptors = (
-        map_entropy.clamp(0.0, 1.0),
-        confidence.clamp(0.0, 1.0),
+        centroid_row.clamp(0.0, 1.0),
+        centroid_col.clamp(0.0, 1.0),
     )
     return tuple(
         min(int(float(value) * size), size - 1)
@@ -277,6 +267,8 @@ def _candidate_scores(candidate):
         "quality": candidate.quality,
         "confidence": candidate.confidence,
         "map_entropy": candidate.map_entropy,
+        "centroid_row": candidate.centroid_row,
+        "centroid_col": candidate.centroid_col,
         "predicted_label": candidate.pred_label,
         "preserves_class": not candidate.is_adversarial,
     }
@@ -302,8 +294,8 @@ def _save_qd_grid(attacker, result, output_dir):
         ]
         for candidate, scores in candidate_scores:
             cell = _descriptor_cell(
-                scores["map_entropy"],
-                scores["confidence"],
+                scores["centroid_row"],
+                scores["centroid_col"],
                 grid_shape,
             )
             if cell not in best_by_cell or scores["quality"] > best_by_cell[cell]["quality"]:
@@ -320,8 +312,8 @@ def _save_qd_grid(attacker, result, output_dir):
             "quality": quality,
             "occupancy": occupancy,
             "grid_shape": grid_shape,
-            "row_descriptor": "map_entropy",
-            "column_descriptor": "confidence",
+            "row_descriptor": "centroid_row",
+            "column_descriptor": "centroid_col",
             "axes": "raw descriptors in [0, 1]",
         },
         tensor_path,
@@ -332,30 +324,30 @@ def _save_qd_grid(attacker, result, output_dir):
     figure, axis = plt.subplots(figsize=(10, 7))
     image = axis.imshow(
         plotted,
-        origin="lower",
-        extent=(0.0, 1.0, 0.0, 1.0),
+        origin="upper",
+        extent=(0.0, 1.0, 1.0, 0.0),
         aspect="auto",
         cmap="RdBu",
         vmin=0.0,
         vmax=1.0,
         interpolation="nearest",
     )
-    axis.set_xlabel("Target-class confidence")
-    axis.set_ylabel("Saliency map entropy")
+    axis.set_xlabel("Attention centroid X (left → right)")
+    axis.set_ylabel("Attention centroid Y (top → bottom)")
     axis.set_title(
         "QD Elite Map"
         if isinstance(attacker, QualityDiversity)
         else "GA Elite Map"
     )
     axis.set_xlim(0.0, 1.0)
-    axis.set_ylim(0.0, 1.0)
+    axis.set_ylim(1.0, 0.0)
     figure.colorbar(image, ax=axis, label="Quality = 1 - Jaccard similarity")
     figure.tight_layout()
     figure.savefig(image_path, dpi=180)
     plt.close(figure)
     with open(csv_path, "w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
-        writer.writerow(["entropy_cell", "confidence_cell", "quality", "occupied"])
+        writer.writerow(["centroid_row_cell", "centroid_col_cell", "quality", "occupied"])
         for row in range(height):
             for column in range(width):
                 value = quality[row, column]
@@ -418,8 +410,9 @@ def _run_approach(
         "jaccard_similarity": float(final_metrics.jaccard_similarity[0].cpu()),
         "quality": float(final_metrics.quality[0].cpu()),
         "confidence": float(final_metrics.confidence[0].cpu()),
-        "faithfulness": float(final_metrics.faithfulness[0].cpu()),
         "map_entropy": float(final_metrics.map_entropy[0].cpu()),
+        "centroid_row": float(final_metrics.centroid_row[0].cpu()),
+        "centroid_col": float(final_metrics.centroid_col[0].cpu()),
         "predicted_label": int(final_metrics.predicted_labels[0]),
         "preserves_class": bool(final_metrics.preserves_class[0]),
     }
@@ -497,7 +490,6 @@ def run_experiment(args):
             normalize=normalize,
             y_true=target,
             explain_method=explain_fn,
-            faithfulness_fractions=args.faithfulness_fractions,
             evaluation_batch_size=args.eval_batch_size,
         )
         sample_dir = args.output_root / image_path.stem
@@ -533,7 +525,7 @@ def run_experiment(args):
             print(
                 f"[{approach}] quality={summary['quality']:.4f} "
                 f"confidence={summary['confidence']:.4f} "
-                f"faithfulness={summary['faithfulness']:.4f}"
+                f"entropy={summary['map_entropy']:.4f}"
             )
 
         if not args.skip_qd:
@@ -567,7 +559,6 @@ def run_experiment(args):
             "iterations": args.iterations,
             "eps": args.eps,
             "p_size": args.p_size,
-            "faithfulness_fractions": args.faithfulness_fractions,
             "eval_batch_size": args.eval_batch_size,
             "model": args.model,
             "explain_method": args.explain_method,
