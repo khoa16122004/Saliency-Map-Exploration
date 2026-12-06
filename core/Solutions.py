@@ -1,6 +1,5 @@
 from typing import Any
 import numpy as np
-from copy import deepcopy
 import torch
 
 
@@ -40,7 +39,6 @@ class Population:
             solution.saliency_map = metrics.saliency_maps[index].detach().clone()
             solution.pred_label = int(metrics.predicted_labels[index].item())
             solution.is_adversarial = not bool(metrics.preserves_class[index].item())
-            solution.l0 = solution.l0_distance(solution.generate_adv_image())
 
     @staticmethod
     def merge_metrics(first, second):
@@ -82,7 +80,14 @@ class Solution:
         self.p_size = p_size
 
     def copy(self):
-        return deepcopy(self)
+        # Lightweight copy: clone only the genome. The clean image tensor is
+        # never written in place (generate_adv_image clones it), so sharing
+        # it avoids deep-copying a full image per offspring.
+        clone = Solution.__new__(Solution)
+        clone.__dict__ = dict(self.__dict__)
+        clone.pixels = self.pixels.clone()
+        clone.values = self.values.clone()
+        return clone
 
     def euc_distance(self, img):
         return np.sum((img - self.x.copy()) ** 2)

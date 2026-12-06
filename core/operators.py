@@ -82,7 +82,9 @@ def init_population(pop_size, x_tensor, eps, p_size, zero_prob, all_pixels, pixe
             Solution(
                 pixels,
                 values,
-                x_tensor.clone(),
+                # The clean image is read-only for solutions, so one shared
+                # tensor serves the whole population.
+                x_tensor,
                 p_size,
             )
         )
