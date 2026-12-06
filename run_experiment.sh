@@ -16,7 +16,7 @@ DEVICE="cuda"          # cpu | cuda
 SEED=0
 
 # Sample mode. Add more space-separated paths for a few-sample comparison.
-IMAGES=("test_image/goldfinch.jpg")
+IMAGES=("/Data/khoatn/Adversarial-Robustness-Grad-Eclip/imagenetval_1k/n01981276/ILSVRC2012_val_00002190.JPEG")
 
 # Batch mode.
 MODEL_NAME="resnet18"
