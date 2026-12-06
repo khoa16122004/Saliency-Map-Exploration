@@ -57,13 +57,18 @@ def parse_args():
     parser.add_argument("--zero-probability", type=float, default=0.3)
     parser.add_argument("--ga-lambdas", default="0.25,0.5,0.75")
     parser.add_argument("--qd-grid", default="10,10")
-    parser.add_argument("--faithfulness-fraction", type=float, default=0.1)
+    parser.add_argument(
+        "--faithfulness-fractions", default="0.2,0.4,0.6,0.8,1.0"
+    )
     parser.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--skip-qd", action="store_true")
     args = parser.parse_args()
     args.ga_lambdas = _parse_float_list(args.ga_lambdas, "--ga-lambdas")
     args.qd_grid = _parse_int_pair(args.qd_grid, "--qd-grid")
+    args.faithfulness_fractions = _parse_float_list(
+        args.faithfulness_fractions, "--faithfulness-fractions"
+    )
     args.operator_strategy = "uniform"
     args.saliency_temperature = 1.0
     if args.num_sample is not None and args.num_sample < 0:
@@ -72,6 +77,8 @@ def parse_args():
         parser.error("--ga-lambdas values must be in [0, 1]")
     if args.eval_batch_size < 1:
         parser.error("--eval-batch-size must be positive")
+    if not all(0.0 < value <= 1.0 for value in args.faithfulness_fractions):
+        parser.error("--faithfulness-fractions values must be in (0, 1]")
     return args
 
 
@@ -167,7 +174,7 @@ def run_batch(args):
                 normalize=normalize,
                 y_true=target,
                 explain_method=explain_fn,
-                faithfulness_fraction=args.faithfulness_fraction,
+                faithfulness_fractions=args.faithfulness_fractions,
                 evaluation_batch_size=args.eval_batch_size,
             )
             approaches = []

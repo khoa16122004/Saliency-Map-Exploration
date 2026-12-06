@@ -1,5 +1,4 @@
 from typing import Any
-
 import numpy as np
 from copy import deepcopy
 import torch
@@ -105,4 +104,5 @@ class Solution:
         x_adv = x_adv_.permute(2, 0, 1) # 3 x w x h
 
         return x_adv
+
     

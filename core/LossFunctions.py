@@ -28,12 +28,13 @@ class QualityDiversityFitness:
         normalize,
         y_true,
         explain_method,
-        faithfulness_fraction=0.1,
+        faithfulness_fractions=(0.2, 0.4, 0.6, 0.8, 1.0),
         evaluation_batch_size=8,
         eps=1e-12,
     ):
-        if not 0.0 < float(faithfulness_fraction) <= 1.0:
-            raise ValueError("faithfulness_fraction must be in (0, 1]")
+        fractions = tuple(float(value) for value in faithfulness_fractions)
+        if not fractions or not all(0.0 < value <= 1.0 for value in fractions):
+            raise ValueError("faithfulness_fractions values must be in (0, 1]")
         if x_tensor.size(0) != 1:
             raise ValueError("QualityDiversityFitness expects one clean image")
 
@@ -41,7 +42,7 @@ class QualityDiversityFitness:
         self.y_true = y_true
         self.normalize = normalize
         self.explain_method = explain_method
-        self.faithfulness_fraction = float(faithfulness_fraction)
+        self.faithfulness_fractions = fractions
         self.evaluation_batch_size = int(evaluation_batch_size)
         if self.evaluation_batch_size < 1:
             raise ValueError("evaluation_batch_size must be positive")
@@ -54,10 +55,10 @@ class QualityDiversityFitness:
         flat_order = torch.argsort(
             self.saliency_true.flatten(), descending=True, dim=0
         )
-        self.faithfulness_count = max(
-            1, int(flat_order.numel() * self.faithfulness_fraction)
-        )
-        self.faithfulness_pixels = flat_order[: self.faithfulness_count]
+        self.faithfulness_pixels = [
+            flat_order[: max(1, int(flat_order.numel() * fraction))]
+            for fraction in self.faithfulness_fractions
+        ]
 
     def _expanded_target(self, batch_size, device):
         target = self.y_true.to(device=device, dtype=torch.long).flatten()
@@ -82,20 +83,49 @@ class QualityDiversityFitness:
         return intersection / (union + self.eps)
 
     def _masked_images(self, images):
-        masked = images.clone()
-        flat = masked.flatten(start_dim=2)
-        flat[:, :, self.faithfulness_pixels] = 0.0
-        return masked
+        masked_images = []
+        for pixels in self.faithfulness_pixels:
+            masked = images.clone()
+            flat = masked.flatten(start_dim=2)
+            flat[:, :, pixels] = 0.0
+            masked_images.append(masked)
+        return torch.stack(masked_images, dim=1)
 
-    def _evaluate_batch(self, images):
+    def calculate_faithfulness(self, images, confidence=None):
+        if confidence is None:
+            with torch.no_grad():
+                logits = self.model(self.normalize(images))
+            confidence = self._target_probabilities(logits)
+        with torch.no_grad():
+            masked = self._masked_images(images)
+            batch_size, mask_count = masked.shape[:2]
+            masked_flat = masked.flatten(start_dim=0, end_dim=1)
+            masked_confidences = []
+            for start in range(0, masked_flat.size(0), self.evaluation_batch_size):
+                masked_logits = self.model(
+                    self.normalize(
+                        masked_flat[start : start + self.evaluation_batch_size]
+                    )
+                )
+                masked_confidences.append(
+                    self._target_probabilities(masked_logits)
+                )
+        masked_confidence = torch.cat(masked_confidences)
+        drops = confidence.unsqueeze(1) - masked_confidence.view(
+            batch_size, mask_count
+        )
+        return drops.mean(dim=1)
+
+    def _evaluate_batch(self, images, compute_faithfulness):
         saliency_maps, logits = self.explain_method(
             self.model, images, self.normalize, self.y_true
         )
         confidence = self._target_probabilities(logits)
-        with torch.no_grad():
-            masked_logits = self.model(self.normalize(self._masked_images(images)))
-            masked_confidence = self._target_probabilities(masked_logits)
-        faithfulness = confidence - masked_confidence
+        faithfulness = (
+            self.calculate_faithfulness(images, confidence)
+            if compute_faithfulness
+            else torch.zeros_like(confidence)
+        )
         predicted_labels = logits.argmax(dim=1)
         target = self._expanded_target(logits.size(0), logits.device)
         jaccard_similarity = self.cal_jaccard_similarity(saliency_maps)
@@ -109,11 +139,14 @@ class QualityDiversityFitness:
             preserves_class=(predicted_labels == target).detach(),
         )
 
-    def evaluate(self, images):
+    def evaluate(self, images, compute_faithfulness=True):
         if images.size(0) <= self.evaluation_batch_size:
-            return self._evaluate_batch(images)
+            return self._evaluate_batch(images, compute_faithfulness)
         batches = [
-            self._evaluate_batch(images[start : start + self.evaluation_batch_size])
+            self._evaluate_batch(
+                images[start : start + self.evaluation_batch_size],
+                compute_faithfulness,
+            )
             for start in range(0, images.size(0), self.evaluation_batch_size)
         ]
         return EvaluationBatch(

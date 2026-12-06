@@ -71,7 +71,9 @@ class QualityDiversity:
         images = torch.stack(
             [candidate.generate_adv_image() for candidate in population]
         )
-        metrics = self.params["fitness"].evaluate(images)
+        metrics = self.params["fitness"].evaluate(
+            images, compute_faithfulness=True
+        )
         Population.attach_metrics(population, metrics)
         return metrics
 

@@ -45,7 +45,9 @@ class Weighted_Sum_GA:
         images = torch.stack(
             [solution.generate_adv_image() for solution in population.population]
         )
-        metrics = self.params["fitness"].evaluate(images)
+        metrics = self.params["fitness"].evaluate(
+            images, compute_faithfulness=True
+        )
         Population.attach_metrics(population.population, metrics)
         return metrics, self._objective(metrics)
 

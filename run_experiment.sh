@@ -45,7 +45,7 @@ GA_LAMBDAS="0.0,0.5,1.0"
 
 # MAP-Elites descriptors are faithfulness x target-class confidence.
 QD_GRID="10,10"
-FAITHFULNESS_FRACTION=0.1
+FAITHFULNESS_FRACTIONS="0.2,0.4,0.6,0.8,1.0"  # 5 masked images/candidate.
 SKIP_QD=false
 REPLACE_EXISTING=false
 
@@ -69,7 +69,7 @@ common_args=(
   "--zero-probability" "$ZERO_PROBABILITY"
   "--ga-lambdas" "$GA_LAMBDAS"
   "--qd-grid" "$QD_GRID"
-  "--faithfulness-fraction" "$FAITHFULNESS_FRACTION"
+  "--faithfulness-fractions" "$FAITHFULNESS_FRACTIONS"
   "--device" "$DEVICE"
   "--seed" "$SEED"
 )
@@ -127,7 +127,7 @@ case "$MODE" in
       "--zero-probability" "$ZERO_PROBABILITY"
       "--ga-lambdas" "$GA_LAMBDAS"
       "--qd-grid" "$QD_GRID"
-      "--faithfulness-fraction" "$FAITHFULNESS_FRACTION"
+      "--faithfulness-fractions" "$FAITHFULNESS_FRACTIONS"
       "--device" "$DEVICE"
       "--seed" "$SEED"
     )

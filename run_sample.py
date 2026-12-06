@@ -75,7 +75,11 @@ def parse_args():
         default="10,10",
         help="Faithfulness x confidence MAP-Elites grid",
     )
-    parser.add_argument("--faithfulness-fraction", type=float, default=0.1)
+    parser.add_argument(
+        "--faithfulness-fractions",
+        default="0.2,0.4,0.6,0.8,1.0",
+        help="Comma-separated cumulative deletion fractions, e.g. 0.1,0.5",
+    )
     parser.add_argument("--operator-strategy", choices=["uniform"], default="uniform")
     parser.add_argument(
         "--saliency-temperature",
@@ -92,10 +96,13 @@ def parse_args():
 
     args.ga_lambdas = _parse_float_list(args.ga_lambdas, "--ga-lambdas")
     args.qd_grid = _parse_int_pair(args.qd_grid, "--qd-grid")
+    args.faithfulness_fractions = _parse_float_list(
+        args.faithfulness_fractions, "--faithfulness-fractions"
+    )
     if not all(0.0 <= value <= 1.0 for value in args.ga_lambdas):
         parser.error("--ga-lambdas values must be in [0, 1]")
-    if not 0.0 < args.faithfulness_fraction <= 1.0:
-        parser.error("--faithfulness-fraction must be in (0, 1]")
+    if not all(0.0 < value <= 1.0 for value in args.faithfulness_fractions):
+        parser.error("--faithfulness-fractions values must be in (0, 1]")
     if min(args.qd_grid) < 1:
         parser.error("--qd-grid dimensions must be positive")
     if args.eval_batch_size < 1:
@@ -343,7 +350,7 @@ def run_experiment(args):
             normalize=normalize,
             y_true=target,
             explain_method=explain_fn,
-            faithfulness_fraction=args.faithfulness_fraction,
+            faithfulness_fractions=args.faithfulness_fractions,
             evaluation_batch_size=args.eval_batch_size,
         )
         sample_dir = args.output_root / image_path.stem
@@ -413,7 +420,7 @@ def run_experiment(args):
             "iterations": args.iterations,
             "eps": args.eps,
             "p_size": args.p_size,
-            "faithfulness_fraction": args.faithfulness_fraction,
+            "faithfulness_fractions": args.faithfulness_fractions,
             "eval_batch_size": args.eval_batch_size,
             "model": args.model,
             "explain_method": args.explain_method,
