@@ -35,7 +35,8 @@ class Population:
             solution.jaccard_loss = metrics.jaccard_loss[index]
             solution.quality = metrics.quality[index]
             solution.confidence = metrics.confidence[index]
-            solution.ssim = metrics.ssim[index]
+            solution.salient_overlap = metrics.salient_overlap[index]
+            solution.dispersion = metrics.dispersion[index]
             solution.saliency_map = metrics.saliency_maps[index].detach().clone()
             solution.pred_label = int(metrics.predicted_labels[index].item())
             solution.is_adversarial = not bool(metrics.preserves_class[index].item())

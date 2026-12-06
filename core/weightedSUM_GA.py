@@ -51,15 +51,13 @@ class Weighted_Sum_GA:
                 f"loss={float(objective[index]):.4f} "
                 f"jac_sim={float(metrics.jaccard_similarity[index]):.4f} "
                 f"conf={float(metrics.confidence[index]):.4f} "
-                f"ssim={float(metrics.ssim[index]):.4f} "
+                f"overlap={float(metrics.salient_overlap[index]):.4f} "
+                f"disp={float(metrics.dispersion[index]):.4f} "
                 f"keep_class={bool(metrics.preserves_class[index].item())}"
             )
 
     def _evaluate_population(self, population):
-        images = torch.stack(
-            [solution.generate_adv_image() for solution in population.population]
-        )
-        metrics = self.params["fitness"].evaluate(images)
+        metrics = self.params["fitness"].evaluate_solutions(population.population)
         Population.attach_metrics(population.population, metrics)
         return metrics, self._objective(metrics)
 
@@ -75,7 +73,8 @@ class Weighted_Sum_GA:
             "jaccard_similarity": metrics.jaccard_similarity[index],
             "quality": metrics.quality[index],
             "confidence": metrics.confidence[index],
-            "ssim": metrics.ssim[index],
+            "salient_overlap": metrics.salient_overlap[index],
+            "dispersion": metrics.dispersion[index],
             "weighted_loss": objective[index],
             "predicted_label": metrics.predicted_labels[index],
             "preserves_class": bool(metrics.preserves_class[index].item()),

@@ -37,22 +37,23 @@ class QualityDiversity:
             return
         for index in range(len(population)):
             cell = self._cell(
-                metrics.ssim[index], metrics.confidence[index]
+                metrics.salient_overlap[index], metrics.dispersion[index]
             )
             tqdm.write(
                 f"[QD it={iteration} cand={index}] "
                 f"quality={float(metrics.quality[index]):.4f} "
                 f"jac_sim={float(metrics.jaccard_similarity[index]):.4f} "
                 f"conf={float(metrics.confidence[index]):.4f} "
-                f"ssim={float(metrics.ssim[index]):.4f} "
+                f"overlap={float(metrics.salient_overlap[index]):.4f} "
+                f"disp={float(metrics.dispersion[index]):.4f} "
                 f"cell={cell} "
                 f"keep_class={bool(metrics.preserves_class[index].item())}"
             )
 
-    def _cell(self, ssim, confidence):
+    def _cell(self, salient_overlap, dispersion):
         descriptors = (
-            ssim.clamp(0.0, 1.0),
-            confidence.clamp(0.0, 1.0),
+            salient_overlap.clamp(0.0, 1.0),
+            dispersion.clamp(0.0, 1.0),
         )
         return tuple(
             min(int(float(value) * size), size - 1)
@@ -65,7 +66,8 @@ class QualityDiversity:
             "jaccard_similarity": metrics.jaccard_similarity[index],
             "quality": metrics.quality[index],
             "confidence": metrics.confidence[index],
-            "ssim": metrics.ssim[index],
+            "salient_overlap": metrics.salient_overlap[index],
+            "dispersion": metrics.dispersion[index],
             "weighted_loss": metrics.jaccard_loss[index],
             "predicted_label": metrics.predicted_labels[index],
             "preserves_class": bool(metrics.preserves_class[index].item()),
@@ -75,7 +77,7 @@ class QualityDiversity:
         inserted = 0
         for index, candidate in enumerate(population):
             scores = self._scores(metrics, index)
-            cell = self._cell(scores["ssim"], scores["confidence"])
+            cell = self._cell(scores["salient_overlap"], scores["dispersion"])
             incumbent = self.archive.get(cell)
             if incumbent is None or scores["quality"] > incumbent.scores["quality"]:
                 self.archive[cell] = GridElite(
@@ -88,10 +90,7 @@ class QualityDiversity:
         return inserted
 
     def _evaluate(self, population):
-        images = torch.stack(
-            [candidate.generate_adv_image() for candidate in population]
-        )
-        metrics = self.params["fitness"].evaluate(images)
+        metrics = self.params["fitness"].evaluate_solutions(population)
         Population.attach_metrics(population, metrics)
         return metrics
 

@@ -73,7 +73,7 @@ def parse_args():
     parser.add_argument(
         "--qd-grid",
         default="10,10",
-        help="SSIM x confidence MAP-Elites grid",
+        help="Salient-overlap x dispersion MAP-Elites grid",
     )
     parser.add_argument("--operator-strategy", choices=["uniform"], default="uniform")
     parser.add_argument(
@@ -194,8 +194,8 @@ def _save_qd_elites(attacker, result, model, explain_fn, normalize, target, outp
         ]
         for candidate, scores in candidate_scores:
             cell = _descriptor_cell(
-                scores["ssim"],
-                scores["confidence"],
+                scores["salient_overlap"],
+                scores["dispersion"],
                 attacker.params["qd_grid"],
             )
             incumbent = best_by_cell.get(cell)
@@ -249,10 +249,10 @@ def _save_qd_elites(attacker, result, model, explain_fn, normalize, target, outp
     return records
 
 
-def _descriptor_cell(ssim, confidence, grid_shape):
+def _descriptor_cell(salient_overlap, dispersion, grid_shape):
     descriptors = (
-        ssim.clamp(0.0, 1.0),
-        confidence.clamp(0.0, 1.0),
+        salient_overlap.clamp(0.0, 1.0),
+        dispersion.clamp(0.0, 1.0),
     )
     return tuple(
         min(int(float(value) * size), size - 1)
@@ -266,7 +266,8 @@ def _candidate_scores(candidate):
         "jaccard_similarity": 1.0 - candidate.jaccard_loss,
         "quality": candidate.quality,
         "confidence": candidate.confidence,
-        "ssim": candidate.ssim,
+        "salient_overlap": candidate.salient_overlap,
+        "dispersion": candidate.dispersion,
         "predicted_label": candidate.pred_label,
         "preserves_class": not candidate.is_adversarial,
     }
@@ -292,8 +293,8 @@ def _save_qd_grid(attacker, result, output_dir):
         ]
         for candidate, scores in candidate_scores:
             cell = _descriptor_cell(
-                scores["ssim"],
-                scores["confidence"],
+                scores["salient_overlap"],
+                scores["dispersion"],
                 grid_shape,
             )
             if cell not in best_by_cell or scores["quality"] > best_by_cell[cell]["quality"]:
@@ -310,8 +311,8 @@ def _save_qd_grid(attacker, result, output_dir):
             "quality": quality,
             "occupancy": occupancy,
             "grid_shape": grid_shape,
-            "row_descriptor": "ssim",
-            "column_descriptor": "confidence",
+            "row_descriptor": "salient_overlap",
+            "column_descriptor": "dispersion",
             "axes": "raw descriptors in [0, 1]",
         },
         tensor_path,
@@ -325,13 +326,13 @@ def _save_qd_grid(attacker, result, output_dir):
         origin="upper",
         extent=(0.0, 1.0, 1.0, 0.0),
         aspect="auto",
-        cmap="RdBu",
+        cmap="magma",
         vmin=0.0,
         vmax=1.0,
         interpolation="nearest",
     )
-    axis.set_xlabel("Target-class confidence")
-    axis.set_ylabel("SSIM(clean, attacked)")
+    axis.set_xlabel("Perturbation dispersion (clustered → scattered)")
+    axis.set_ylabel("Overlap with clean salient region")
     axis.set_title(
         "QD Elite Map"
         if isinstance(attacker, QualityDiversity)
@@ -345,7 +346,7 @@ def _save_qd_grid(attacker, result, output_dir):
     plt.close(figure)
     with open(csv_path, "w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
-        writer.writerow(["ssim_cell", "confidence_cell", "quality", "occupied"])
+        writer.writerow(["overlap_cell", "dispersion_cell", "quality", "occupied"])
         for row in range(height):
             for column in range(width):
                 value = quality[row, column]
@@ -401,14 +402,15 @@ def _run_approach(
 ):
     output_dir.mkdir(parents=True, exist_ok=True)
     result = attacker.attack()
-    final_metrics = fitness.evaluate(result.adv_image.unsqueeze(0))
+    final_metrics = fitness.evaluate_solutions([result.candidate])
     final_scores = {
         **_scalar_scores(result.scores),
         "jaccard_loss": float(final_metrics.jaccard_loss[0].cpu()),
         "jaccard_similarity": float(final_metrics.jaccard_similarity[0].cpu()),
         "quality": float(final_metrics.quality[0].cpu()),
         "confidence": float(final_metrics.confidence[0].cpu()),
-        "ssim": float(final_metrics.ssim[0].cpu()),
+        "salient_overlap": float(final_metrics.salient_overlap[0].cpu()),
+        "dispersion": float(final_metrics.dispersion[0].cpu()),
         "predicted_label": int(final_metrics.predicted_labels[0]),
         "preserves_class": bool(final_metrics.preserves_class[0]),
     }
@@ -521,7 +523,8 @@ def run_experiment(args):
             print(
                 f"[{approach}] quality={summary['quality']:.4f} "
                 f"confidence={summary['confidence']:.4f} "
-                f"ssim={summary['ssim']:.4f}"
+                f"overlap={summary['salient_overlap']:.4f} "
+                f"disp={summary['dispersion']:.4f}"
             )
 
         if not args.skip_qd:

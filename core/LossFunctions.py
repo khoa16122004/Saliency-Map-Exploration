@@ -1,7 +1,6 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import torch
-import torch.nn.functional as F
 
 
 @dataclass
@@ -10,7 +9,8 @@ class EvaluationBatch:
     logits: torch.Tensor
     jaccard_loss: torch.Tensor
     confidence: torch.Tensor
-    ssim: torch.Tensor
+    salient_overlap: torch.Tensor
+    dispersion: torch.Tensor
     predicted_labels: torch.Tensor
     preserves_class: torch.Tensor
 
@@ -47,13 +47,20 @@ class QualityDiversityFitness:
         if self.evaluation_batch_size < 1:
             raise ValueError("evaluation_batch_size must be positive")
         self.eps = eps
-        self.x_clean = x_tensor.detach()
-        self._ssim_kernel = None
         self.saliency_true, clean_logits = self.explain_method(
             self.model, x_tensor, self.normalize, self.y_true
         )
         self.clean_logits = clean_logits.detach()
         self.clean_confidence = self._target_probabilities(clean_logits)
+        # Boolean mask of the top-10% most salient pixels of the clean map,
+        # used for the genome-based salient-overlap descriptor.
+        flat_saliency = self.saliency_true.flatten()
+        top_count = max(1, int(flat_saliency.numel() * 0.10))
+        top_indices = flat_saliency.topk(top_count).indices
+        self.salient_mask = torch.zeros(
+            flat_saliency.numel(), dtype=torch.bool, device=flat_saliency.device
+        )
+        self.salient_mask[top_indices] = True
 
     def _expanded_target(self, batch_size, device):
         target = self.y_true.to(device=device, dtype=torch.long).flatten()
@@ -77,41 +84,27 @@ class QualityDiversityFitness:
         union = torch.maximum(candidates, reference).sum(dim=1)
         return intersection / (union + self.eps)
 
-    def _gaussian_window(self, channels, device, dtype, size=11, sigma=1.5):
-        if (
-            self._ssim_kernel is None
-            or self._ssim_kernel.device != device
-            or self._ssim_kernel.dtype != dtype
-        ):
-            coords = torch.arange(size, device=device, dtype=dtype) - size // 2
-            gauss = torch.exp(-(coords**2) / (2.0 * sigma**2))
-            gauss = gauss / gauss.sum()
-            kernel = torch.outer(gauss, gauss)
-            self._ssim_kernel = kernel.expand(channels, 1, size, size).contiguous()
-        return self._ssim_kernel
-
-    def cal_ssim(self, images):
-        # Standard SSIM between the clean image and each attacked image,
-        # averaged over the SSIM map; values are in [0, 1] for [0, 1] inputs.
-        clean = self.x_clean.to(device=images.device, dtype=images.dtype)
-        clean = clean.expand(images.size(0), -1, -1, -1)
-        channels = images.size(1)
-        kernel = self._gaussian_window(channels, images.device, images.dtype)
-        padding = kernel.size(-1) // 2
-        c1, c2 = 0.01**2, 0.03**2
-
-        mu_x = F.conv2d(images, kernel, padding=padding, groups=channels)
-        mu_y = F.conv2d(clean, kernel, padding=padding, groups=channels)
-        mu_x_sq, mu_y_sq, mu_xy = mu_x**2, mu_y**2, mu_x * mu_y
-        sigma_x = F.conv2d(images**2, kernel, padding=padding, groups=channels) - mu_x_sq
-        sigma_y = F.conv2d(clean**2, kernel, padding=padding, groups=channels) - mu_y_sq
-        sigma_xy = (
-            F.conv2d(images * clean, kernel, padding=padding, groups=channels) - mu_xy
+    def genome_descriptors(self, solutions):
+        # Both descriptors depend only on the perturbed pixel positions, so
+        # they spread across the grid by construction (no model saturation).
+        height, width = self.saliency_true.shape[-2:]
+        device = self.salient_mask.device
+        overlaps, dispersions = [], []
+        # Max mean distance to the centroid in a unit square is sqrt(2)/2.
+        max_dispersion = 0.7071067811865476
+        for solution in solutions:
+            pixels = solution.pixels.to(device)
+            overlaps.append(self.salient_mask[pixels].float().mean())
+            rows = (pixels // width).float() / max(height - 1, 1)
+            cols = (pixels % width).float() / max(width - 1, 1)
+            distances = (
+                (rows - rows.mean()) ** 2 + (cols - cols.mean()) ** 2
+            ).sqrt()
+            dispersions.append(distances.mean() / max_dispersion)
+        return (
+            torch.stack(overlaps).clamp(0.0, 1.0),
+            torch.stack(dispersions).clamp(0.0, 1.0),
         )
-        ssim_map = ((2 * mu_xy + c1) * (2 * sigma_xy + c2)) / (
-            (mu_x_sq + mu_y_sq + c1) * (sigma_x + sigma_y + c2) + self.eps
-        )
-        return ssim_map.flatten(start_dim=1).mean(dim=1).clamp(0.0, 1.0)
 
     def _evaluate_batch(self, images):
         saliency_maps, logits = self.explain_method(
@@ -121,14 +114,13 @@ class QualityDiversityFitness:
         predicted_labels = logits.argmax(dim=1)
         target = self._expanded_target(logits.size(0), logits.device)
         jaccard_similarity = self.cal_jaccard_similarity(saliency_maps)
-        with torch.no_grad():
-            ssim = self.cal_ssim(images.detach())
         return EvaluationBatch(
             saliency_maps=saliency_maps.detach(),
             logits=logits.detach(),
             jaccard_loss=(1.0 - jaccard_similarity).detach(),
             confidence=confidence.detach(),
-            ssim=ssim.detach(),
+            salient_overlap=torch.zeros_like(confidence),
+            dispersion=torch.zeros_like(confidence),
             predicted_labels=predicted_labels.detach(),
             preserves_class=(predicted_labels == target).detach(),
         )
@@ -147,6 +139,18 @@ class QualityDiversityFitness:
                 field: torch.cat([getattr(batch, field) for batch in batches])
                 for field in EvaluationBatch.__dataclass_fields__
             }
+        )
+
+    def evaluate_solutions(self, solutions):
+        images = torch.stack(
+            [solution.generate_adv_image() for solution in solutions]
+        )
+        metrics = self.evaluate(images)
+        salient_overlap, dispersion = self.genome_descriptors(solutions)
+        return replace(
+            metrics,
+            salient_overlap=salient_overlap.to(metrics.confidence.device),
+            dispersion=dispersion.to(metrics.confidence.device),
         )
 
 class MarginSalinecy_Fitness:
