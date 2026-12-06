@@ -1,0 +1,34 @@
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Virtual environments and local tooling
+.venv/
+venv/
+env/
+.env
+.vscode/
+
+# Experiment and generated outputs
+outputs/
+sample_outputs/
+batch_outputs/
+*.pt
+!model_evaluation_results/*.json
+
+# Editors and operating-system files
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Logs and coverage
+*.log
+.coverage
+htmlcov/
