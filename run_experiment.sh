@@ -31,9 +31,9 @@ LABEL=""               # Empty uses the model's clean top-1 label.
 
 # Search parameters.
 POP_SIZE=20
-EVAL_BATCH_SIZE=8      # Candidates inferred together; lower this if CUDA OOM.
+EVAL_BATCH_SIZE=20      # Candidates inferred together; lower this if CUDA OOM.
 ITERATIONS=50
-EPS=50                 # Number of selected pixels.
+EPS=100                 # Number of selected pixels.
 P_SIZE=1.0
 PC=0.4
 PM=0.1
@@ -44,7 +44,7 @@ ZERO_PROBABILITY=0.3
 GA_LAMBDAS="0.0,0.5,1.0"
 
 # MAP-Elites descriptors are faithfulness x target-class confidence.
-QD_GRID="10,10"
+QD_GRID="5,5"
 FAITHFULNESS_FRACTIONS="0.2,0.4,0.6,0.8,1.0"  # 5 masked images/candidate.
 SKIP_QD=false
 REPLACE_EXISTING=false
