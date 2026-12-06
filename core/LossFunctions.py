@@ -118,7 +118,8 @@ class QualityDiversityFitness:
         drops = confidence.unsqueeze(1) - masked_confidence.view(
             batch_size, mask_count
         )
-        return drops.mean(dim=1)
+        relative_drops = drops / confidence.unsqueeze(1).clamp_min(self.eps)
+        return relative_drops.mean(dim=1).clamp(0.0, 1.0)
 
     def _evaluate_batch(self, images, compute_faithfulness):
         saliency_maps, logits = self.explain_method(

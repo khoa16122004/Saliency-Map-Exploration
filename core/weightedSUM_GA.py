@@ -163,5 +163,5 @@ class Weighted_Sum_GA:
             candidate=global_best,
             scores=global_scores,
             history=history,
-            elites=[global_best],
+            elites=population.population + [global_best],
         )

@@ -32,8 +32,10 @@ class QualityDiversity:
         self.init_pixel_probs = None
 
     def _cell(self, faithfulness, confidence):
-        faithfulness_descriptor = torch.clamp((faithfulness + 1.0) / 2.0, 0.0, 1.0)
-        descriptors = (faithfulness_descriptor, confidence.clamp(0.0, 1.0))
+        descriptors = (
+            faithfulness.clamp(0.0, 1.0),
+            confidence.clamp(0.0, 1.0),
+        )
         return tuple(
             min(int(float(value) * size), size - 1)
             for value, size in zip(descriptors, self.grid_shape)

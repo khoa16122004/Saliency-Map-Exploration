@@ -193,10 +193,21 @@ def _save_board(clean_image, noisy_image, clean_map, elite_map, output_path):
 def _save_qd_elites(attacker, result, model, explain_fn, normalize, target, output_dir):
     output_dir.mkdir(parents=True, exist_ok=True)
     if not isinstance(attacker, QualityDiversity):
-        elite = result.candidate
-        candidates = [
-            (None, elite, result.scores, getattr(elite, "saliency_map", None))
-        ]
+        best_by_cell = {}
+        for candidate in result.elites:
+            scores = _candidate_scores(candidate)
+            cell = _descriptor_cell(
+                scores["faithfulness"], scores["confidence"], attacker.params["qd_grid"]
+            )
+            incumbent = best_by_cell.get(cell)
+            if incumbent is None or scores["quality"] > incumbent[2]["quality"]:
+                best_by_cell[cell] = (
+                    cell,
+                    candidate,
+                    scores,
+                    getattr(candidate, "saliency_map", None),
+                )
+        candidates = list(best_by_cell.values())
     else:
         candidates = [
             (
@@ -239,17 +250,54 @@ def _save_qd_elites(attacker, result, model, explain_fn, normalize, target, outp
     return records
 
 
-def _save_qd_grid(attacker, output_dir):
-    if not isinstance(attacker, QualityDiversity):
-        return None
+def _descriptor_cell(faithfulness, confidence, grid_shape):
+    descriptors = (
+        float(torch.clamp(faithfulness, 0.0, 1.0)),
+        float(torch.clamp(confidence, 0.0, 1.0)),
+    )
+    return tuple(
+        min(int(value * size), size - 1)
+        for value, size in zip(descriptors, grid_shape)
+    )
 
+
+def _candidate_scores(candidate):
+    return {
+        "jaccard_loss": candidate.jaccard_loss,
+        "jaccard_similarity": 1.0 - candidate.jaccard_loss,
+        "quality": candidate.quality,
+        "confidence": candidate.confidence,
+        "faithfulness": candidate.faithfulness,
+        "predicted_label": candidate.pred_label,
+        "preserves_class": not candidate.is_adversarial,
+    }
+
+
+def _save_qd_grid(attacker, result, output_dir):
     output_dir.mkdir(parents=True, exist_ok=True)
-    height, width = attacker.grid_shape
+    grid_shape = attacker.grid_shape if isinstance(
+        attacker, QualityDiversity
+    ) else tuple(attacker.params["qd_grid"])
+    height, width = grid_shape
     quality = torch.full((height, width), float("nan"))
     occupancy = torch.zeros((height, width), dtype=torch.int64)
-    for cell, elite in attacker.archive.items():
-        quality[cell[0], cell[1]] = float(elite.scores["quality"])
-        occupancy[cell[0], cell[1]] = 1
+    if isinstance(attacker, QualityDiversity):
+        entries = attacker.archive.items()
+        for cell, elite in entries:
+            quality[cell[0], cell[1]] = float(elite.scores["quality"])
+            occupancy[cell[0], cell[1]] = 1
+    else:
+        best_by_cell = {}
+        for candidate in result.elites:
+            scores = _candidate_scores(candidate)
+            cell = _descriptor_cell(
+                scores["faithfulness"], scores["confidence"], grid_shape
+            )
+            if cell not in best_by_cell or scores["quality"] > best_by_cell[cell]["quality"]:
+                best_by_cell[cell] = scores
+        for cell, scores in best_by_cell.items():
+            quality[cell[0], cell[1]] = float(scores["quality"])
+            occupancy[cell[0], cell[1]] = 1
 
     tensor_path = output_dir / "archive_grid.pt"
     image_path = output_dir / "elite_map.png"
@@ -258,7 +306,7 @@ def _save_qd_grid(attacker, output_dir):
         {
             "quality": quality,
             "occupancy": occupancy,
-            "grid_shape": attacker.grid_shape,
+            "grid_shape": grid_shape,
             "row_descriptor": "faithfulness",
             "column_descriptor": "confidence",
         },
@@ -380,7 +428,9 @@ def _run_approach(
     elites = _save_qd_elites(
         attacker, result, model, explain_fn, normalize, target, output_dir / "elites"
     )
-    qd_grid = _save_qd_grid(attacker, output_dir / "qd_grid")
+    qd_grid = _save_qd_grid(
+        attacker, result, output_dir / "qd_grid"
+    )
 
     summary = {
         "approach": approach,
