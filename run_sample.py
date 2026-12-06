@@ -332,7 +332,7 @@ def _save_qd_grid(attacker, result, output_dir):
     else:
         vmin, vmax = 0.0, 1.0
 
-    colormap = plt.get_cmap("magma").copy()
+    colormap = plt.get_cmap("hot").copy()  # higher quality = hotter color
     colormap.set_bad(color="#d0d0d0")  # empty cells show as neutral gray
 
     figure, axis = plt.subplots(figsize=(10, 7))
