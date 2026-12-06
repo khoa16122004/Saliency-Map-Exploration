@@ -189,6 +189,7 @@ def run_batch(args):
                         {
                             "image": str(image_path),
                             "model": model_name,
+                            "explain_method": args.explain_method,
                             "class": class_name,
                             "target_class": target_class,
                             "clean_prediction": clean_prediction,
@@ -213,6 +214,7 @@ def run_batch(args):
                         {
                             "image": str(image_path),
                             "model": model_name,
+                            "explain_method": args.explain_method,
                             "class": class_name,
                             "target_class": target_class,
                             "clean_prediction": clean_prediction,
@@ -245,6 +247,7 @@ def run_batch(args):
     report = {
         "selection_file": str(selection_file),
         "model": model_name,
+        "explain_method": args.explain_method,
         "num_requested": args.num_sample,
         "eval_batch_size": args.eval_batch_size,
         "results": all_results,
