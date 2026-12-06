@@ -31,6 +31,7 @@ LABEL=""               # Empty uses the model's clean top-1 label.
 
 # Search parameters.
 POP_SIZE=20
+EVAL_BATCH_SIZE=8      # Candidates inferred together; lower this if CUDA OOM.
 ITERATIONS=50
 EPS=50                 # Number of selected pixels.
 P_SIZE=1.0
@@ -59,6 +60,7 @@ common_args=(
   "--model" "$MODEL"
   "--explain-method" "$EXPLAIN_METHOD"
   "--pop-size" "$POP_SIZE"
+  "--eval-batch-size" "$EVAL_BATCH_SIZE"
   "--iterations" "$ITERATIONS"
   "--eps" "$EPS"
   "--p-size" "$P_SIZE"
@@ -116,6 +118,7 @@ case "$MODE" in
     batch_common=(
       "--explain-method" "$EXPLAIN_METHOD"
       "--pop-size" "$POP_SIZE"
+      "--eval-batch-size" "$EVAL_BATCH_SIZE"
       "--iterations" "$ITERATIONS"
       "--eps" "$EPS"
       "--p-size" "$P_SIZE"

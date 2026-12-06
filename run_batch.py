@@ -48,6 +48,7 @@ def parse_args():
     )
     parser.add_argument("--label", type=int)
     parser.add_argument("--pop-size", type=int, default=50)
+    parser.add_argument("--eval-batch-size", type=int, default=8)
     parser.add_argument("--iterations", type=int, default=200)
     parser.add_argument("--eps", type=int, default=50)
     parser.add_argument("--p-size", type=float, default=1.0)
@@ -69,6 +70,8 @@ def parse_args():
         parser.error("--num-sample must be >= 0")
     if not all(0.0 <= value <= 1.0 for value in args.ga_lambdas):
         parser.error("--ga-lambdas values must be in [0, 1]")
+    if args.eval_batch_size < 1:
+        parser.error("--eval-batch-size must be positive")
     return args
 
 
@@ -165,6 +168,7 @@ def run_batch(args):
                 y_true=target,
                 explain_method=explain_fn,
                 faithfulness_fraction=args.faithfulness_fraction,
+                evaluation_batch_size=args.eval_batch_size,
             )
             approaches = []
             for approach_index, value in enumerate(args.ga_lambdas):
@@ -243,6 +247,7 @@ def run_batch(args):
         "selection_file": str(selection_file),
         "model": model_name,
         "num_requested": args.num_sample,
+        "eval_batch_size": args.eval_batch_size,
         "results": all_results,
     }
     report_path.write_text(

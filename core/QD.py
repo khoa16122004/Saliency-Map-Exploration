@@ -14,6 +14,7 @@ class GridElite:
     cell: tuple
     candidate: object
     scores: dict
+    saliency_map: torch.Tensor
 
 
 class QualityDiversity:
@@ -58,7 +59,10 @@ class QualityDiversity:
             incumbent = self.archive.get(cell)
             if incumbent is None or scores["quality"] > incumbent.scores["quality"]:
                 self.archive[cell] = GridElite(
-                    cell=cell, candidate=candidate.copy(), scores=scores
+                    cell=cell,
+                    candidate=candidate.copy(),
+                    scores=scores,
+                    saliency_map=metrics.saliency_maps[index].detach().clone(),
                 )
                 inserted += 1
         return inserted

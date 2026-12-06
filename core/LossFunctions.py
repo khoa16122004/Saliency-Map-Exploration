@@ -29,6 +29,7 @@ class QualityDiversityFitness:
         y_true,
         explain_method,
         faithfulness_fraction=0.1,
+        evaluation_batch_size=8,
         eps=1e-12,
     ):
         if not 0.0 < float(faithfulness_fraction) <= 1.0:
@@ -41,6 +42,9 @@ class QualityDiversityFitness:
         self.normalize = normalize
         self.explain_method = explain_method
         self.faithfulness_fraction = float(faithfulness_fraction)
+        self.evaluation_batch_size = int(evaluation_batch_size)
+        if self.evaluation_batch_size < 1:
+            raise ValueError("evaluation_batch_size must be positive")
         self.eps = eps
         self.saliency_true, clean_logits = self.explain_method(
             self.model, x_tensor, self.normalize, self.y_true
@@ -83,13 +87,14 @@ class QualityDiversityFitness:
         flat[:, :, self.faithfulness_pixels] = 0.0
         return masked
 
-    def evaluate(self, images):
+    def _evaluate_batch(self, images):
         saliency_maps, logits = self.explain_method(
             self.model, images, self.normalize, self.y_true
         )
         confidence = self._target_probabilities(logits)
-        masked_logits = self.model(self.normalize(self._masked_images(images)))
-        masked_confidence = self._target_probabilities(masked_logits)
+        with torch.no_grad():
+            masked_logits = self.model(self.normalize(self._masked_images(images)))
+            masked_confidence = self._target_probabilities(masked_logits)
         faithfulness = confidence - masked_confidence
         predicted_labels = logits.argmax(dim=1)
         target = self._expanded_target(logits.size(0), logits.device)
@@ -102,6 +107,20 @@ class QualityDiversityFitness:
             faithfulness=faithfulness.detach(),
             predicted_labels=predicted_labels.detach(),
             preserves_class=(predicted_labels == target).detach(),
+        )
+
+    def evaluate(self, images):
+        if images.size(0) <= self.evaluation_batch_size:
+            return self._evaluate_batch(images)
+        batches = [
+            self._evaluate_batch(images[start : start + self.evaluation_batch_size])
+            for start in range(0, images.size(0), self.evaluation_batch_size)
+        ]
+        return EvaluationBatch(
+            **{
+                field: torch.cat([getattr(batch, field) for batch in batches])
+                for field in EvaluationBatch.__dataclass_fields__
+            }
         )
 
 class MarginSalinecy_Fitness:

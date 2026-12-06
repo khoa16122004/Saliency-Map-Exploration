@@ -53,6 +53,12 @@ def parse_args():
         "--explain-method", default="input_gradient", choices=EXPLAIN_METHODS
     )
     parser.add_argument("--pop-size", type=int, default=20)
+    parser.add_argument(
+        "--eval-batch-size",
+        type=int,
+        default=8,
+        help="Number of candidates inferred together",
+    )
     parser.add_argument("--iterations", type=int, default=50)
     parser.add_argument("--eps", type=int, default=50)
     parser.add_argument("--p-size", type=float, default=1.0)
@@ -92,6 +98,8 @@ def parse_args():
         parser.error("--faithfulness-fraction must be in (0, 1]")
     if min(args.qd_grid) < 1:
         parser.error("--qd-grid dimensions must be positive")
+    if args.eval_batch_size < 1:
+        parser.error("--eval-batch-size must be positive")
     return args
 
 
@@ -179,23 +187,34 @@ def _save_qd_elites(attacker, result, model, explain_fn, normalize, target, outp
     output_dir.mkdir(parents=True, exist_ok=True)
     if not isinstance(attacker, QualityDiversity):
         elite = result.candidate
-        candidates = [(None, elite, result.scores)]
+        candidates = [
+            (None, elite, result.scores, getattr(elite, "saliency_map", None))
+        ]
     else:
         candidates = [
-            (entry.cell, entry.candidate, entry.scores)
+            (
+                entry.cell,
+                entry.candidate,
+                entry.scores,
+                entry.saliency_map,
+            )
             for entry in attacker.archive.values()
         ]
 
     records = []
-    for rank, (cell, candidate, saved_scores) in enumerate(candidates):
+    for rank, (cell, candidate, saved_scores, saved_map) in enumerate(candidates):
         name = "best_elite" if cell is None else f"cell_{cell[0]}_{cell[1]}"
         image = candidate.generate_adv_image()
-        saliency, _ = explain_fn(model, image.unsqueeze(0), normalize, target)
+        if saved_map is None:
+            saliency, _ = explain_fn(model, image.unsqueeze(0), normalize, target)
+            saliency = saliency[0]
+        else:
+            saliency = saved_map
         map_path = output_dir / f"{name}_map.png"
         image_path = output_dir / f"{name}_image.png"
-        _save_saliency_map(saliency[0], str(map_path))
+        _save_saliency_map(saliency, str(map_path))
         save_image(image.detach().cpu(), image_path)
-        torch.save(saliency[0].detach().float().cpu(), output_dir / f"{name}_map.pt")
+        torch.save(saliency.detach().float().cpu(), output_dir / f"{name}_map.pt")
         records.append(
             {
                 "rank": rank,
@@ -325,6 +344,7 @@ def run_experiment(args):
             y_true=target,
             explain_method=explain_fn,
             faithfulness_fraction=args.faithfulness_fraction,
+            evaluation_batch_size=args.eval_batch_size,
         )
         sample_dir = args.output_root / image_path.stem
         sample_dir.mkdir(parents=True, exist_ok=True)
@@ -394,6 +414,7 @@ def run_experiment(args):
             "eps": args.eps,
             "p_size": args.p_size,
             "faithfulness_fraction": args.faithfulness_fraction,
+            "eval_batch_size": args.eval_batch_size,
             "model": args.model,
             "explain_method": args.explain_method,
         },

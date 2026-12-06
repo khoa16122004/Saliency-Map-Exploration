@@ -37,6 +37,7 @@ class Population:
             solution.quality = metrics.quality[index]
             solution.confidence = metrics.confidence[index]
             solution.faithfulness = metrics.faithfulness[index]
+            solution.saliency_map = metrics.saliency_maps[index].detach().clone()
             solution.pred_label = int(metrics.predicted_labels[index].item())
             solution.is_adversarial = not bool(metrics.preserves_class[index].item())
             solution.l0 = solution.l0_distance(solution.generate_adv_image())
