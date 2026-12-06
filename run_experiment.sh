@@ -16,7 +16,7 @@ DEVICE="cuda"          # cpu | cuda
 SEED=0
 
 # Sample mode. Add more space-separated paths for a few-sample comparison.
-IMAGES=("pytorch-grad-cam/examples/cat.jpg")
+IMAGES=("test_image/goldfinch.jpg")
 
 # Batch mode.
 MODEL_NAME="resnet18"
@@ -41,7 +41,7 @@ ZERO_PROBABILITY=0.3
 
 # GA baselines: one run per lambda.
 # Objective = lambda * jaccard_similarity + (1 - lambda) * (1 - confidence)
-GA_LAMBDAS="0.0,0.5,1.0"
+GA_LAMBDAS="1.0"
 
 # MAP-Elites descriptors are faithfulness x target-class confidence.
 QD_GRID="5,5"
