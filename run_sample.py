@@ -247,7 +247,7 @@ def _save_qd_grid(attacker, output_dir):
         occupancy[cell[0], cell[1]] = 1
 
     tensor_path = output_dir / "archive_grid.pt"
-    image_path = output_dir / "archive_grid.png"
+    image_path = output_dir / "elite_map.png"
     csv_path = output_dir / "archive_grid.csv"
     torch.save(
         {
@@ -259,15 +259,29 @@ def _save_qd_grid(attacker, output_dir):
         },
         tensor_path,
     )
-    normalized = torch.nan_to_num(quality, nan=0.0).clamp(0.0, 1.0)
-    heat = torch.stack(
-        [
-            torch.clamp(3.0 * normalized, 0.0, 1.0),
-            torch.clamp(3.0 * normalized - 1.0, 0.0, 1.0),
-            torch.clamp(3.0 * normalized - 2.0, 0.0, 1.0),
-        ],
+    import matplotlib.pyplot as plt
+
+    plotted = torch.nan_to_num(quality, nan=0.0).cpu().numpy()
+    figure, axis = plt.subplots(figsize=(10, 7))
+    image = axis.imshow(
+        plotted,
+        origin="lower",
+        extent=(0.0, 1.0, 0.0, 1.0),
+        aspect="auto",
+        cmap="RdBu",
+        vmin=0.0,
+        vmax=1.0,
+        interpolation="nearest",
     )
-    save_image(heat, image_path)
+    axis.set_xlabel("Target-class confidence")
+    axis.set_ylabel("Faithfulness")
+    axis.set_title("QD Elite Map")
+    axis.set_xlim(0.0, 1.0)
+    axis.set_ylim(0.0, 1.0)
+    figure.colorbar(image, ax=axis, label="Quality = 1 - Jaccard similarity")
+    figure.tight_layout()
+    figure.savefig(image_path, dpi=180)
+    plt.close(figure)
     with open(csv_path, "w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(["faithfulness_cell", "confidence_cell", "quality", "occupied"])
