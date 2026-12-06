@@ -51,7 +51,7 @@ class Weighted_Sum_GA:
                 f"loss={float(objective[index]):.4f} "
                 f"jac_sim={float(metrics.jaccard_similarity[index]):.4f} "
                 f"conf={float(metrics.confidence[index]):.4f} "
-                f"entropy={float(metrics.map_entropy[index]):.4f} "
+                f"ssim={float(metrics.ssim[index]):.4f} "
                 f"keep_class={bool(metrics.preserves_class[index].item())}"
             )
 
@@ -75,7 +75,7 @@ class Weighted_Sum_GA:
             "jaccard_similarity": metrics.jaccard_similarity[index],
             "quality": metrics.quality[index],
             "confidence": metrics.confidence[index],
-            "map_entropy": metrics.map_entropy[index],
+            "ssim": metrics.ssim[index],
             "weighted_loss": objective[index],
             "predicted_label": metrics.predicted_labels[index],
             "preserves_class": bool(metrics.preserves_class[index].item()),

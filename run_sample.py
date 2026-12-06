@@ -73,7 +73,7 @@ def parse_args():
     parser.add_argument(
         "--qd-grid",
         default="10,10",
-        help="Attention-centroid Y x X MAP-Elites grid",
+        help="SSIM x confidence MAP-Elites grid",
     )
     parser.add_argument("--operator-strategy", choices=["uniform"], default="uniform")
     parser.add_argument(
@@ -194,8 +194,8 @@ def _save_qd_elites(attacker, result, model, explain_fn, normalize, target, outp
         ]
         for candidate, scores in candidate_scores:
             cell = _descriptor_cell(
-                scores["centroid_row"],
-                scores["centroid_col"],
+                scores["ssim"],
+                scores["confidence"],
                 attacker.params["qd_grid"],
             )
             incumbent = best_by_cell.get(cell)
@@ -249,10 +249,10 @@ def _save_qd_elites(attacker, result, model, explain_fn, normalize, target, outp
     return records
 
 
-def _descriptor_cell(centroid_row, centroid_col, grid_shape):
+def _descriptor_cell(ssim, confidence, grid_shape):
     descriptors = (
-        centroid_row.clamp(0.0, 1.0),
-        centroid_col.clamp(0.0, 1.0),
+        ssim.clamp(0.0, 1.0),
+        confidence.clamp(0.0, 1.0),
     )
     return tuple(
         min(int(float(value) * size), size - 1)
@@ -266,9 +266,7 @@ def _candidate_scores(candidate):
         "jaccard_similarity": 1.0 - candidate.jaccard_loss,
         "quality": candidate.quality,
         "confidence": candidate.confidence,
-        "map_entropy": candidate.map_entropy,
-        "centroid_row": candidate.centroid_row,
-        "centroid_col": candidate.centroid_col,
+        "ssim": candidate.ssim,
         "predicted_label": candidate.pred_label,
         "preserves_class": not candidate.is_adversarial,
     }
@@ -294,8 +292,8 @@ def _save_qd_grid(attacker, result, output_dir):
         ]
         for candidate, scores in candidate_scores:
             cell = _descriptor_cell(
-                scores["centroid_row"],
-                scores["centroid_col"],
+                scores["ssim"],
+                scores["confidence"],
                 grid_shape,
             )
             if cell not in best_by_cell or scores["quality"] > best_by_cell[cell]["quality"]:
@@ -312,8 +310,8 @@ def _save_qd_grid(attacker, result, output_dir):
             "quality": quality,
             "occupancy": occupancy,
             "grid_shape": grid_shape,
-            "row_descriptor": "centroid_row",
-            "column_descriptor": "centroid_col",
+            "row_descriptor": "ssim",
+            "column_descriptor": "confidence",
             "axes": "raw descriptors in [0, 1]",
         },
         tensor_path,
@@ -332,8 +330,8 @@ def _save_qd_grid(attacker, result, output_dir):
         vmax=1.0,
         interpolation="nearest",
     )
-    axis.set_xlabel("Attention centroid X (left → right)")
-    axis.set_ylabel("Attention centroid Y (top → bottom)")
+    axis.set_xlabel("Target-class confidence")
+    axis.set_ylabel("SSIM(clean, attacked)")
     axis.set_title(
         "QD Elite Map"
         if isinstance(attacker, QualityDiversity)
@@ -347,7 +345,7 @@ def _save_qd_grid(attacker, result, output_dir):
     plt.close(figure)
     with open(csv_path, "w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
-        writer.writerow(["centroid_row_cell", "centroid_col_cell", "quality", "occupied"])
+        writer.writerow(["ssim_cell", "confidence_cell", "quality", "occupied"])
         for row in range(height):
             for column in range(width):
                 value = quality[row, column]
@@ -410,9 +408,7 @@ def _run_approach(
         "jaccard_similarity": float(final_metrics.jaccard_similarity[0].cpu()),
         "quality": float(final_metrics.quality[0].cpu()),
         "confidence": float(final_metrics.confidence[0].cpu()),
-        "map_entropy": float(final_metrics.map_entropy[0].cpu()),
-        "centroid_row": float(final_metrics.centroid_row[0].cpu()),
-        "centroid_col": float(final_metrics.centroid_col[0].cpu()),
+        "ssim": float(final_metrics.ssim[0].cpu()),
         "predicted_label": int(final_metrics.predicted_labels[0]),
         "preserves_class": bool(final_metrics.preserves_class[0]),
     }
@@ -525,7 +521,7 @@ def run_experiment(args):
             print(
                 f"[{approach}] quality={summary['quality']:.4f} "
                 f"confidence={summary['confidence']:.4f} "
-                f"entropy={summary['map_entropy']:.4f}"
+                f"ssim={summary['ssim']:.4f}"
             )
 
         if not args.skip_qd:

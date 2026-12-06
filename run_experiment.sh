@@ -43,7 +43,7 @@ ZERO_PROBABILITY=0.3
 # Objective = lambda * jaccard_similarity + (1 - lambda) * (1 - confidence)
 GA_LAMBDAS="1.0"
 
-# MAP-Elites descriptors are the attention-centroid (Y, X) of the adv map.
+# MAP-Elites descriptors are SSIM(clean, attacked) x target-class confidence.
 QD_GRID="5,5"
 SKIP_QD=false
 REPLACE_EXISTING=false

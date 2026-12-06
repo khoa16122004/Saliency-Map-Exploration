@@ -37,23 +37,22 @@ class QualityDiversity:
             return
         for index in range(len(population)):
             cell = self._cell(
-                metrics.centroid_row[index], metrics.centroid_col[index]
+                metrics.ssim[index], metrics.confidence[index]
             )
             tqdm.write(
                 f"[QD it={iteration} cand={index}] "
                 f"quality={float(metrics.quality[index]):.4f} "
                 f"jac_sim={float(metrics.jaccard_similarity[index]):.4f} "
                 f"conf={float(metrics.confidence[index]):.4f} "
-                f"centroid=({float(metrics.centroid_row[index]):.3f},"
-                f"{float(metrics.centroid_col[index]):.3f}) "
+                f"ssim={float(metrics.ssim[index]):.4f} "
                 f"cell={cell} "
                 f"keep_class={bool(metrics.preserves_class[index].item())}"
             )
 
-    def _cell(self, centroid_row, centroid_col):
+    def _cell(self, ssim, confidence):
         descriptors = (
-            centroid_row.clamp(0.0, 1.0),
-            centroid_col.clamp(0.0, 1.0),
+            ssim.clamp(0.0, 1.0),
+            confidence.clamp(0.0, 1.0),
         )
         return tuple(
             min(int(float(value) * size), size - 1)
@@ -66,9 +65,7 @@ class QualityDiversity:
             "jaccard_similarity": metrics.jaccard_similarity[index],
             "quality": metrics.quality[index],
             "confidence": metrics.confidence[index],
-            "map_entropy": metrics.map_entropy[index],
-            "centroid_row": metrics.centroid_row[index],
-            "centroid_col": metrics.centroid_col[index],
+            "ssim": metrics.ssim[index],
             "weighted_loss": metrics.jaccard_loss[index],
             "predicted_label": metrics.predicted_labels[index],
             "preserves_class": bool(metrics.preserves_class[index].item()),
@@ -78,7 +75,7 @@ class QualityDiversity:
         inserted = 0
         for index, candidate in enumerate(population):
             scores = self._scores(metrics, index)
-            cell = self._cell(scores["centroid_row"], scores["centroid_col"])
+            cell = self._cell(scores["ssim"], scores["confidence"])
             incumbent = self.archive.get(cell)
             if incumbent is None or scores["quality"] > incumbent.scores["quality"]:
                 self.archive[cell] = GridElite(
