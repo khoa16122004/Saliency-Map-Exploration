@@ -13,6 +13,8 @@ metrics follow common QD practice:
 Usage:
     python evaluate_results.py --results-root outputs/qd_comparison \
         --output-dir evaluation
+    python evaluate_results.py --results-root outputs/qd_comparison \
+        --models resnet18 vgg16 --seeds 0 1 --output-dir evaluation
 """
 
 import argparse
@@ -39,6 +41,21 @@ def parse_args():
     )
     parser.add_argument("--output-dir", type=Path, default=Path("evaluation"))
     parser.add_argument(
+        "--models",
+        "--model",
+        nargs="+",
+        metavar="MODEL",
+        help="Evaluate only the selected model(s), e.g. --models resnet18 vgg16",
+    )
+    parser.add_argument(
+        "--seeds",
+        "--seed",
+        nargs="+",
+        type=int,
+        metavar="SEED",
+        help="Evaluate only the selected seed(s), e.g. --seeds 0 1",
+    )
+    parser.add_argument(
         "--baseline",
         default="ga_lambda_1",
         help="Approach name treated as the baseline column in the LaTeX table",
@@ -59,10 +76,12 @@ def _find_summaries(roots):
         yield from sorted(root.rglob("summary.json"))
 
 
-def _extract_seed(summary_path):
+def _extract_seed(summary_path, summary=None):
     for parent in summary_path.parents:
         if parent.name.startswith("seed_"):
             return parent.name[len("seed_"):]
+    if summary is not None and summary.get("seed") is not None:
+        return str(summary["seed"])
     return None
 
 
@@ -108,7 +127,7 @@ def collect_records(roots):
         if "approach" not in summary:
             continue
         record = {
-            "seed": _extract_seed(summary_path),
+            "seed": _extract_seed(summary_path, summary),
             "model": summary.get("model", "unknown"),
             "explain_method": summary.get("explain_method", "unknown"),
             "approach": summary["approach"],
@@ -127,6 +146,23 @@ def collect_records(roots):
             record["spearman"] = spearman
         records.append(record)
     return records
+
+
+def filter_records(records, models=None, seeds=None):
+    selected_models = {model.casefold() for model in models} if models else None
+    selected_seeds = {str(seed) for seed in seeds} if seeds else None
+    return [
+        record
+        for record in records
+        if (
+            selected_models is None
+            or record["model"].casefold() in selected_models
+        )
+        and (
+            selected_seeds is None
+            or record.get("seed") in selected_seeds
+        )
+    ]
 
 
 AGGREGATED_METRICS = [
@@ -361,6 +397,14 @@ def main():
     records = collect_records(args.results_root)
     if not records:
         raise SystemExit("No summary.json records found under the given roots")
+    records = filter_records(records, args.models, args.seeds)
+    if not records:
+        filters = []
+        if args.models:
+            filters.append(f"models={','.join(args.models)}")
+        if args.seeds:
+            filters.append(f"seeds={','.join(map(str, args.seeds))}")
+        raise SystemExit(f"No records matched the selected filters: {'; '.join(filters)}")
     rows = aggregate(records)
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
