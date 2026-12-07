@@ -516,7 +516,7 @@ def _prepare_target_class(output, target_class):
 def simple_gradient_map(model, input_tensor, normalize, target_class=None):
     x = input_tensor.clone().detach()
     x.requires_grad_(True) # b x 3 x w x h
-    model.zero_grad()
+    model.zero_grad(set_to_none=True)
 
     output = model(normalize(x))
     output_logits = output.detach()

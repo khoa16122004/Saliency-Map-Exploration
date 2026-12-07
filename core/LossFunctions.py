@@ -34,6 +34,7 @@ class QualityDiversityFitness:
         y_true,
         explain_method,
         evaluation_batch_size=8,
+        use_amp=None,
         eps=1e-12,
     ):
         if x_tensor.size(0) != 1:
@@ -44,6 +45,7 @@ class QualityDiversityFitness:
         self.normalize = normalize
         self.explain_method = explain_method
         self.evaluation_batch_size = int(evaluation_batch_size)
+        self.use_amp = bool(x_tensor.is_cuda if use_amp is None else use_amp)
         if self.evaluation_batch_size < 1:
             raise ValueError("evaluation_batch_size must be positive")
         self.eps = eps
@@ -89,27 +91,34 @@ class QualityDiversityFitness:
         # they spread across the grid by construction (no model saturation).
         height, width = self.saliency_true.shape[-2:]
         device = self.salient_mask.device
-        overlaps, dispersions = [], []
+        pixels = torch.stack(
+            [solution.pixels.to(device=device, dtype=torch.long) for solution in solutions]
+        )
+        overlaps = self.salient_mask[pixels].float().mean(dim=1)
+        rows = (pixels // width).float() / max(height - 1, 1)
+        cols = (pixels % width).float() / max(width - 1, 1)
+        row_centers = rows.mean(dim=1, keepdim=True)
+        col_centers = cols.mean(dim=1, keepdim=True)
+        distances = (
+            (rows - row_centers).square() + (cols - col_centers).square()
+        ).sqrt()
         # Max mean distance to the centroid in a unit square is sqrt(2)/2.
         max_dispersion = 0.7071067811865476
-        for solution in solutions:
-            pixels = solution.pixels.to(device)
-            overlaps.append(self.salient_mask[pixels].float().mean())
-            rows = (pixels // width).float() / max(height - 1, 1)
-            cols = (pixels % width).float() / max(width - 1, 1)
-            distances = (
-                (rows - rows.mean()) ** 2 + (cols - cols.mean()) ** 2
-            ).sqrt()
-            dispersions.append(distances.mean() / max_dispersion)
+        dispersions = distances.mean(dim=1) / max_dispersion
         return (
-            torch.stack(overlaps).clamp(0.0, 1.0),
-            torch.stack(dispersions).clamp(0.0, 1.0),
+            overlaps.clamp(0.0, 1.0),
+            dispersions.clamp(0.0, 1.0),
         )
 
     def _evaluate_batch(self, images):
-        saliency_maps, logits = self.explain_method(
-            self.model, images, self.normalize, self.y_true
-        )
+        with torch.autocast(
+            device_type="cuda",
+            dtype=torch.float16,
+            enabled=self.use_amp and images.is_cuda,
+        ):
+            saliency_maps, logits = self.explain_method(
+                self.model, images, self.normalize, self.y_true
+            )
         confidence = self._target_probabilities(logits)
         predicted_labels = logits.argmax(dim=1)
         target = self._expanded_target(logits.size(0), logits.device)
