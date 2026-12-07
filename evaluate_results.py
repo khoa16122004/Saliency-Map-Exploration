@@ -135,6 +135,7 @@ AGGREGATED_METRICS = [
     "confidence",
     "salient_overlap",
     "dispersion",
+    "l0_distance",
 ]
 
 
@@ -165,14 +166,6 @@ def aggregate(records):
                 if member.get("preserves_class") is not None]
         if keep:
             row["keep_class_rate"] = float(np.mean(keep))
-        # A run counts as "zero" when the attack found nothing useful:
-        # no map change (quality ~ 0) or the class was not preserved.
-        row["zero_count"] = sum(
-            1
-            for member in members
-            if (member.get("quality") or 0.0) <= 1e-6
-            or member.get("preserves_class") is False
-        )
         rows.append(row)
     return _sort_rows(rows)
 
@@ -220,17 +213,16 @@ def write_latex(rows, output_path, baseline, ours):
     lines = [
         "\\begin{table*}[t]",
         "\\centering",
-        "\\caption{Weighted-GA baselines vs.\\ QD. Coverage is the fraction"
-        " of occupied niches; Spearman is the rank correlation between the"
-        " clean and attacked saliency maps (lower is a stronger attack);"
-        " Confidence is the target-class probability of the final candidate;"
-        " \\#zero counts runs with no useful solution (unchanged map or lost"
-        " class).}",
+        "\\resizebox{\\textwidth}{!}{%",
+        "\\caption{Weighted-GA baselines vs.\\ QD. All values are mean"
+        " with standard deviation shown as a subscript.}",
         "\\label{tab:qd_comparison}",
-        "\\begin{tabular}{llcccc}",
+        "\\begin{tabular}{llcccccccccc}",
         "\\toprule",
-        "Methods & Explainer & Coverage $\\uparrow$ & Spearman $\\downarrow$"
-        " & Confidence $\\uparrow$ & \\#zero $\\downarrow$ \\\\",
+        "Methods & Explainer & Coverage $\\uparrow$ & QD Score $\\uparrow$"
+        " & Max Score $\\uparrow$ & Spearman $\\downarrow$"
+        " & Quality $\\uparrow$ & Jaccard $\\downarrow$"
+        " & Confidence & Overlap & Dispersion & $L_0$ $\\downarrow$ \\\\",
         "\\midrule",
     ]
     previous_group = None
@@ -250,10 +242,22 @@ def write_latex(rows, output_path, baseline, ours):
         explainer = row["explain_method"].replace("_", " ")
         lines.append(
             f"{_method_label(row['approach'])} & {explainer} & "
-            f"{_fmt_sub(row, 'coverage')} & {_fmt_sub(row, 'spearman')} & "
-            f"{_fmt_sub(row, 'confidence')} & {row.get('zero_count', '--')} \\\\"
+            f"{_fmt_sub(row, 'coverage')} & {_fmt_sub(row, 'qd_score')} & "
+            f"{_fmt_sub(row, 'max_score')} & {_fmt_sub(row, 'spearman')} & "
+            f"{_fmt_sub(row, 'quality')} & "
+            f"{_fmt_sub(row, 'jaccard_similarity')} & "
+            f"{_fmt_sub(row, 'confidence')} & "
+            f"{_fmt_sub(row, 'salient_overlap')} & "
+            f"{_fmt_sub(row, 'dispersion')} & "
+            f"{_fmt_sub(row, 'l0_distance')} \\\\"
         )
-    lines += ["\\bottomrule", "\\end{tabular}", "\\end{table*}", ""]
+    lines += [
+        "\\bottomrule",
+        "\\end{tabular}",
+        "}",
+        "\\end{table*}",
+        "",
+    ]
     output_path.write_text("\n".join(lines), encoding="utf-8")
 
 
