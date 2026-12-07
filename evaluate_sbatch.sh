@@ -3,7 +3,7 @@
 #SBATCH --output=logs/evaluate_%j.out
 #SBATCH --error=logs/evaluate_%j.err
 #SBATCH --account=uit
-#SBATCH --partition=normal
+#SBATCH --partition=small
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=2
 #SBATCH --mem=4G
