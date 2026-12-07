@@ -1,7 +1,7 @@
 #!/bin/bash
 #SBATCH --job-name=QD
-#SBATCH --output=run_qd_%j.out
-#SBATCH --error=run_qd_%j.err
+#SBATCH --output=logs/run_qd_%j.out
+#SBATCH --error=logs/run_qd_%j.err
 #SBATCH --account=uit
 #SBATCH --partition=normal
 #SBATCH --ntasks=1
