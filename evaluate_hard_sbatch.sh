@@ -4,6 +4,7 @@
 #SBATCH --error=logs/evaluate_hard_%j.err
 #SBATCH --account=uit
 #SBATCH --partition=normal
+#SBATCH --qos=normal
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=2
 #SBATCH --mem=4G
