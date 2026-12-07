@@ -26,6 +26,7 @@ from pathlib import Path
 import numpy as np
 import torch
 from scipy.stats import spearmanr
+from tqdm.auto import tqdm
 
 
 def parse_args():
@@ -118,7 +119,10 @@ def _load_spearman(approach_dir):
 
 def collect_records(roots):
     records = []
-    for summary_path in _find_summaries(roots):
+    summary_paths = list(_find_summaries(roots))
+    for summary_path in tqdm(
+        summary_paths, desc="Collecting results", unit="summary"
+    ):
         approach_dir = summary_path.parent
         if approach_dir.name == "elites" or approach_dir.parent.name == "elites":
             continue
