@@ -27,7 +27,7 @@ export SSL_CERT_FILE="$(python -c 'import certifi; print(certifi.where())')"
 export REQUESTS_CA_BUNDLE="$SSL_CERT_FILE"
 
 MODELS="${MODELS:-resnet18}"
-EXPLAIN_METHODS="${EXPLAIN_METHODS:-simple_gradient integrated_gradient input_gradient  grad_cam xgrad_cam}"
+EXPLAIN_METHODS="${EXPLAIN_METHODS:-integrated_gradient input_gradient  grad_cam xgrad_cam}"
 SEEDS="${SEEDS:-22520691 22520692 22520693 22520694 22520695}"
 OUTPUT_BASE="${OUTPUT_BASE:-outputs/server_run/GA}"
 
