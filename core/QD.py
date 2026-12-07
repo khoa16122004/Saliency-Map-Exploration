@@ -23,7 +23,7 @@ class GridElite:
 
 
 class QualityDiversity:
-    """Two-descriptor MAP-Elites archive over sparse perturbation maps."""
+    """Two-descriptor MAP-Elites archive maximizing candidate quality."""
 
     def __init__(self, params):
         self.params = params
@@ -99,9 +99,11 @@ class QualityDiversity:
         Population.attach_metrics(population, metrics)
         return metrics
 
-    def _frontier_weights(self, entries):
-        # Elites with empty neighboring cells get larger weights, steering
-        # reproduction toward unexplored ("chưa đậm") regions of the map.
+    def _parent_weights(self, entries):
+        qualities = [float(entry.scores["quality"]) for entry in entries]
+        min_quality = min(qualities)
+        max_quality = max(qualities)
+        quality_range = max_quality - min_quality
         weights = []
         for entry in entries:
             row, column = entry.cell
@@ -118,7 +120,15 @@ class QualityDiversity:
                         continue
                     if neighbor not in self.archive:
                         empty_neighbors += 1
-            weights.append(1.0 + float(empty_neighbors))
+            if quality_range > 1e-12:
+                normalized_quality = (
+                    float(entry.scores["quality"]) - min_quality
+                ) / quality_range
+            else:
+                normalized_quality = 0.0
+            quality_weight = 0.05 + 0.95 * normalized_quality * normalized_quality
+            exploration_weight = 1.0 + 0.25 * empty_neighbors / 8.0
+            weights.append(quality_weight * exploration_weight)
         return weights
 
     def _random_solutions(self, count):
@@ -139,7 +149,7 @@ class QualityDiversity:
         if not entries:
             raise RuntimeError("QD archive is empty")
         pop_size = self.params["pop_size"]
-        weights = self._frontier_weights(entries)
+        weights = self._parent_weights(entries)
         elites = [entry.candidate for entry in entries]
 
         # When the archive is still sparse, top up the mating pool with fresh
@@ -157,10 +167,10 @@ class QualityDiversity:
         return pairs
 
     def _best_elite(self):
-        elites = list(self.archive.values())
-        feasible = [entry for entry in elites if entry.scores["preserves_class"]]
-        candidates = feasible or elites
-        return max(candidates, key=lambda entry: float(entry.scores["quality"]))
+        return max(
+            self.archive.values(),
+            key=lambda entry: float(entry.scores["quality"]),
+        )
 
     def attack(self):
         progress = tqdm(

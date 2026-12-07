@@ -17,7 +17,7 @@ class SearchResult:
 
 
 class Weighted_Sum_GA:
-    """Single-objective GA baseline with a class-preservation constraint."""
+    """Single-objective GA baseline."""
 
     def __init__(self, params):
         self.params = params
@@ -62,12 +62,7 @@ class Weighted_Sum_GA:
         return metrics, self._objective(metrics)
 
     def _select_best(self, population, metrics, objective):
-        feasible = metrics.preserves_class.nonzero(as_tuple=True)[0]
-        candidates = feasible if feasible.numel() else torch.arange(
-            len(population.population), device=self.device
-        )
-        best_pool_position = objective[candidates].argmin()
-        index = int(candidates[best_pool_position])
+        index = int(objective.argmin())
         return population.population[index].copy(), {
             "jaccard_loss": metrics.jaccard_loss[index],
             "jaccard_similarity": metrics.jaccard_similarity[index],
@@ -84,8 +79,6 @@ class Weighted_Sum_GA:
     def _is_better(self, scores, global_scores):
         if global_scores is None:
             return True
-        if scores["preserves_class"] != global_scores["preserves_class"]:
-            return scores["preserves_class"]
         return scores["weighted_loss"] < global_scores["weighted_loss"]
 
     def _tournament_select(self, pool, objective):
