@@ -1,9 +1,9 @@
 #!/bin/bash
 #SBATCH --job-name=QD
-#SBATCH --output=logs/run_qd_%j.out
-#SBATCH --error=logs/run_qd_%j.err
+#SBATCH --output=logs/eval_%j.out
+#SBATCH --error=logs/eval_%j.err
 #SBATCH --account=uit
-#SBATCH --partition=normal
+#SBATCH --partition=small
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=4G
