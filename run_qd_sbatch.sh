@@ -18,7 +18,7 @@ source /datastore/khangtd/miniconda3/etc/profile.d/conda.sh
 conda activate Sparse_Attack
 cd /datastore/khangtd/Saliency-Map-Exploration
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="${SLURM_SUBMIT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 cd "$ROOT_DIR"
 
 export SSL_CERT_FILE="$(python -c 'import certifi; print(certifi.where())')"
