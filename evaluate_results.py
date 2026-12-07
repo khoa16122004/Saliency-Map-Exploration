@@ -209,20 +209,26 @@ def _fmt_sub(row, metric, digits=2):
     return f"{mean:.{digits}f}$_{{{std:.{digits}f}}}$"
 
 
+def _fmt_rate(row, metric, digits=2):
+    value = row.get(metric)
+    return "--" if value is None else f"{value:.{digits}f}"
+
+
 def write_latex(rows, output_path, baseline, ours):
     lines = [
         "\\begin{table*}[t]",
         "\\centering",
-        "\\resizebox{\\textwidth}{!}{%",
         "\\caption{Weighted-GA baselines vs.\\ QD. All values are mean"
         " with standard deviation shown as a subscript.}",
         "\\label{tab:qd_comparison}",
-        "\\begin{tabular}{llcccccccccc}",
+        "\\resizebox{\\textwidth}{!}{%",
+        "\\begin{tabular}{llccccccccccc}",
         "\\toprule",
         "Methods & Explainer & Coverage $\\uparrow$ & QD Score $\\uparrow$"
         " & Max Score $\\uparrow$ & Spearman $\\downarrow$"
         " & Quality $\\uparrow$ & Jaccard $\\downarrow$"
-        " & Confidence & Overlap & Dispersion & $L_0$ $\\downarrow$ \\\\",
+        " & Confidence & Overlap & Dispersion & Keep class $\\uparrow$"
+        " & $L_0$ $\\downarrow$ \\\\",
         "\\midrule",
     ]
     previous_group = None
@@ -233,7 +239,7 @@ def write_latex(rows, output_path, baseline, ours):
             lines.append("\\midrule")
         if row["model"] != previous_model:
             lines.append(
-                f"\\multicolumn{{6}}{{l}}{{\\textit{{{row['model']}}}}} \\\\"
+                f"\\multicolumn{{13}}{{l}}{{\\textit{{{row['model']}}}}} \\\\"
             )
             previous_model = row["model"]
         previous_group = group
@@ -249,6 +255,7 @@ def write_latex(rows, output_path, baseline, ours):
             f"{_fmt_sub(row, 'confidence')} & "
             f"{_fmt_sub(row, 'salient_overlap')} & "
             f"{_fmt_sub(row, 'dispersion')} & "
+            f"{_fmt_rate(row, 'keep_class_rate')} & "
             f"{_fmt_sub(row, 'l0_distance')} \\\\"
         )
     lines += [
