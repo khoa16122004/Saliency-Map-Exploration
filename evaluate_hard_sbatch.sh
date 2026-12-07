@@ -1,14 +1,14 @@
 #!/bin/bash
-#SBATCH --job-name=EVAL-HARD
-#SBATCH --output=logs/evaluate_hard_%j.out
-#SBATCH --error=logs/evaluate_hard_%j.err
+#SBATCH --job-name=QD
+#SBATCH --output=logs/eval_%j.out
+#SBATCH --error=logs/eval_%j.err
 #SBATCH --account=uit
-#SBATCH --partition=normal
-#SBATCH --qos=normal
+#SBATCH --partition=small
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=2
+#SBATCH --cpus-per-task=8
 #SBATCH --mem=4G
-#SBATCH --time=00:30:00
+#SBATCH --time=72:00:00
+#SBATCH --gres=gpu:2g.35gb:1
 
 set -euo pipefail
 
