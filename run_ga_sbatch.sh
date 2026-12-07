@@ -14,7 +14,7 @@ set -euo pipefail
 
 nvidia-smi -L
 
-source /datastore/khoatn/miniconda3/etc/profile.d/conda.sh
+source /datastore/khangtd/miniconda3/etc/profile.d/conda.sh
 conda activate Sparse_Attack
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
