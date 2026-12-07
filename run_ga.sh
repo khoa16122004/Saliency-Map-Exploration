@@ -11,9 +11,9 @@ PYTHON_BIN="python"
 
 MODEL_NAME="resnet18"
 SELECTION_FILE=""      # Example: model_evaluation_results/resnet18_selection.json
-NUM_SAMPLE=10          # Empty means run every entry: NUM_SAMPLE=""
+NUM_SAMPLE=100          # Empty means run every entry: NUM_SAMPLE=""
 REPLACE_FROM_ROOT="/datastore/elo/quanphm/dataset/ImageNet1K/val/"
-IMAGENET_VAL_ROOT="/Data/khoatn/Adversarial-Robustness-Grad-Eclip/imagenetval_1k"
+IMAGENET_VAL_ROOT="/datastore/quanphm/datasets/ImageNet/val"
 
 OUTPUT_ROOT="outputs/qd_comparison"
 EXPLAIN_METHOD="simple_gradient"
@@ -32,7 +32,7 @@ ZERO_PROBABILITY=0.3
 
 # One independent GA run per lambda.
 # Objective = lambda * jaccard_similarity + (1 - lambda) * (1 - confidence)
-GA_LAMBDAS="1.0,0.5,0.0"
+GA_LAMBDAS="1.0"
 QD_GRID="10,10"        # Used only for binning GA results onto the elite map.
 
 REPLACE_EXISTING=false
