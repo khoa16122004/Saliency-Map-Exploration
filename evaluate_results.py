@@ -6,7 +6,6 @@ metrics follow common QD practice:
 
 - Coverage: fraction of occupied niches in the archive grid.
 - QD Score: sum of niche qualities (empty niches count as zero).
-- Max Score: best quality in the grid.
 - Spearman: rank correlation between the clean saliency map and the final
   candidate's map (lower = stronger attack).
 - Confidence / Jaccard sim / keep-class of the final candidate.
@@ -60,6 +59,13 @@ def _find_summaries(roots):
         yield from sorted(root.rglob("summary.json"))
 
 
+def _extract_seed(summary_path):
+    for parent in summary_path.parents:
+        if parent.name.startswith("seed_"):
+            return parent.name[len("seed_"):]
+    return None
+
+
 def _load_grid_metrics(approach_dir):
     grid_path = approach_dir / "qd_grid" / "archive_grid.pt"
     if not grid_path.exists():
@@ -73,7 +79,6 @@ def _load_grid_metrics(approach_dir):
     return {
         "coverage": occupied / total_cells,
         "qd_score": float(filled.sum()),
-        "max_score": float(filled.max()) if occupied else 0.0,
     }
 
 
@@ -103,6 +108,7 @@ def collect_records(roots):
         if "approach" not in summary:
             continue
         record = {
+            "seed": _extract_seed(summary_path),
             "model": summary.get("model", "unknown"),
             "explain_method": summary.get("explain_method", "unknown"),
             "approach": summary["approach"],
@@ -112,8 +118,6 @@ def collect_records(roots):
             "confidence": summary.get("confidence"),
             "salient_overlap": summary.get("salient_overlap"),
             "dispersion": summary.get("dispersion"),
-            "preserves_class": summary.get("preserves_class"),
-            "l0_distance": summary.get("l0_distance"),
         }
         grid = _load_grid_metrics(approach_dir)
         if grid:
@@ -128,14 +132,12 @@ def collect_records(roots):
 AGGREGATED_METRICS = [
     "coverage",
     "qd_score",
-    "max_score",
     "spearman",
     "quality",
     "jaccard_similarity",
     "confidence",
     "salient_overlap",
     "dispersion",
-    "l0_distance",
 ]
 
 
@@ -147,6 +149,9 @@ def aggregate(records):
 
     rows = []
     for (model, explain_method, approach), members in sorted(groups.items()):
+        seed_groups = defaultdict(list)
+        for member in members:
+            seed_groups[member.get("seed") or "unknown"].append(member)
         row = {
             "model": model,
             "explain_method": explain_method,
@@ -154,18 +159,21 @@ def aggregate(records):
             "images": len(members),
         }
         for metric in AGGREGATED_METRICS:
-            values = [
-                member[metric]
-                for member in members
-                if member.get(metric) is not None
-            ]
+            values = []
+            for seed_members in seed_groups.values():
+                seed_values = [
+                    member[metric]
+                    for member in seed_members
+                    if member.get(metric) is not None
+                ]
+                if seed_values:
+                    values.append(float(np.mean(seed_values)))
             if values:
                 row[f"{metric}_mean"] = float(np.mean(values))
-                row[f"{metric}_std"] = float(np.std(values))
-        keep = [member["preserves_class"] for member in members
-                if member.get("preserves_class") is not None]
-        if keep:
-            row["keep_class_rate"] = float(np.mean(keep))
+                row[f"{metric}_std"] = float(
+                    np.std(values, ddof=1) if len(values) > 1 else 0.0
+                )
+        row["seeds"] = sum(1 for seed in seed_groups if seed != "unknown")
         rows.append(row)
     return _sort_rows(rows)
 
@@ -193,13 +201,32 @@ def _sort_rows(rows):
 def _method_label(approach):
     if approach.startswith("ga_lambda_"):
         value = approach.rsplit("_", 1)[-1]
-        return f"GA ($\\lambda$={value})"
+        return f"GASS ($\\lambda$={value})"
     if approach == "qd":
-        return "\\textbf{QD (ours)}"
+        return "\\textbf{Ours}"
     return approach.replace("_", " ")
 
 
-def _fmt_sub(row, metric, digits=2):
+def _model_label(model):
+    labels = {
+        "resnet18": "ResNet-18",
+        "vgg16": "VGG-16",
+        "densenet121": "DenseNet-121",
+    }
+    return labels.get(model.lower(), model)
+
+
+def _explainer_label(explain_method):
+    labels = {
+        "simple_gradient": "Simple Gradient",
+        "input_gradient": "Input $\\odot$ Gradient",
+        "grad_cam": "GradCAM",
+        "xgrad_cam": "XGradCAM",
+    }
+    return labels.get(explain_method, explain_method.replace("_", " ").title())
+
+
+def _fmt_sub(row, metric, digits=4):
     mean = row.get(f"{metric}_mean")
     std = row.get(f"{metric}_std")
     if mean is None:
@@ -209,55 +236,106 @@ def _fmt_sub(row, metric, digits=2):
     return f"{mean:.{digits}f}$_{{{std:.{digits}f}}}$"
 
 
-def _fmt_rate(row, metric, digits=2):
-    value = row.get(metric)
-    return "--" if value is None else f"{value:.{digits}f}"
-
-
 def write_latex(rows, output_path, baseline, ours):
+    model_order = ["resnet18", "vgg16", "densenet121"]
+    explainer_order = [
+        "simple_gradient",
+        "input_gradient",
+        "grad_cam",
+        "xgrad_cam",
+    ]
+    models = sorted(
+        {row["model"] for row in rows},
+        key=lambda model: (
+            model_order.index(model.lower())
+            if model.lower() in model_order
+            else len(model_order),
+            model,
+        ),
+    )
+    explainers = sorted(
+        {row["explain_method"] for row in rows},
+        key=lambda method: (
+            explainer_order.index(method)
+            if method in explainer_order
+            else len(explainer_order),
+            method,
+        ),
+    )
+    approaches = sorted(
+        {row["approach"] for row in rows},
+        key=_approach_sort_key,
+    )
+    lookup = {
+        (row["model"], row["explain_method"], row["approach"]): row
+        for row in rows
+    }
+    metrics = [
+        ("coverage", r"Coverage $\uparrow$"),
+        ("qd_score", r"QD Score $\uparrow$"),
+        ("spearman", r"Spearman $\downarrow$"),
+        ("quality", r"Quality $\uparrow$"),
+        ("jaccard_similarity", r"Jaccard $\downarrow$"),
+        ("confidence", r"Confidence"),
+        ("salient_overlap", r"Overlap"),
+        ("dispersion", r"Dispersion"),
+    ]
+
+    column_spec = "ll|" + "|".join("c" * len(metrics) for _ in models)
+    model_spans = []
+    metric_headers = []
+    model_spans.append(r"\multirow{2}{*}{Explain}")
+    model_spans.append(r"\multirow{2}{*}{Algorithm}")
+    for model_index, model in enumerate(models):
+        suffix = "|" if model_index < len(models) - 1 else ""
+        model_spans.append(
+            rf"\multicolumn{{{len(metrics)}}}{{c{suffix}}}{{{_model_label(model)}}}"
+        )
+        metric_headers.extend(label for _, label in metrics)
+
     lines = [
         "\\begin{table*}[t]",
         "\\centering",
-        "\\caption{Weighted-GA baselines vs.\\ QD. All values are mean"
-        " with standard deviation shown as a subscript.}",
+        "\\caption{Comparison of explanation methods across CNN models. Values"
+        " are calculated per seed first, then equally averaged across seeds;"
+        " the sample standard deviation across seeds is shown as a lower-right"
+        " subscript.}",
         "\\label{tab:qd_comparison}",
+        "\\textit{CNN models}\\\\[0.1cm]",
         "\\resizebox{\\textwidth}{!}{%",
-        "\\begin{tabular}{llccccccccccc}",
+        f"\\begin{{tabular}}{{{column_spec}}}",
         "\\toprule",
-        "Methods & Explainer & Coverage $\\uparrow$ & QD Score $\\uparrow$"
-        " & Max Score $\\uparrow$ & Spearman $\\downarrow$"
-        " & Quality $\\uparrow$ & Jaccard $\\downarrow$"
-        " & Confidence & Overlap & Dispersion & Keep class $\\uparrow$"
-        " & $L_0$ $\\downarrow$ \\\\",
+        " & ".join(model_spans) + r" \\",
+    ]
+    lines += [
+        *[
+            rf"\cmidrule(lr){{{3 + index * len(metrics)}-"
+            rf"{2 + (index + 1) * len(metrics)}}}"
+            for index in range(len(models))
+        ],
+        "& & " + " & ".join(metric_headers) + r" \\",
         "\\midrule",
     ]
-    previous_group = None
-    previous_model = None
-    for row in rows:
-        group = (row["model"], row["explain_method"])
-        if previous_group is not None and group != previous_group:
-            lines.append("\\midrule")
-        if row["model"] != previous_model:
-            lines.append(
-                f"\\multicolumn{{13}}{{l}}{{\\textit{{{row['model']}}}}} \\\\"
+
+    for explainer_index, explain_method in enumerate(explainers):
+        for approach_index, approach in enumerate(approaches):
+            explain_cell = (
+                rf"\multirow{{{len(approaches)}}}{{*}}{{"
+                rf"{_explainer_label(explain_method)}}}"
+                if approach_index == 0
+                else ""
             )
-            previous_model = row["model"]
-        previous_group = group
-        if row["approach"] == ours:
+            cells = [explain_cell, _method_label(approach)]
+            for model in models:
+                row = lookup.get((model, explain_method, approach))
+                cells.extend(
+                    _fmt_sub(row, metric) if row is not None else "--"
+                    for metric, _ in metrics
+                )
+            lines.append(" & ".join(cells) + r" \\")
+        if explainer_index < len(explainers) - 1:
             lines.append("\\midrule")
-        explainer = row["explain_method"].replace("_", " ")
-        lines.append(
-            f"{_method_label(row['approach'])} & {explainer} & "
-            f"{_fmt_sub(row, 'coverage')} & {_fmt_sub(row, 'qd_score')} & "
-            f"{_fmt_sub(row, 'max_score')} & {_fmt_sub(row, 'spearman')} & "
-            f"{_fmt_sub(row, 'quality')} & "
-            f"{_fmt_sub(row, 'jaccard_similarity')} & "
-            f"{_fmt_sub(row, 'confidence')} & "
-            f"{_fmt_sub(row, 'salient_overlap')} & "
-            f"{_fmt_sub(row, 'dispersion')} & "
-            f"{_fmt_rate(row, 'keep_class_rate')} & "
-            f"{_fmt_sub(row, 'l0_distance')} \\\\"
-        )
+
     lines += [
         "\\bottomrule",
         "\\end{tabular}",
