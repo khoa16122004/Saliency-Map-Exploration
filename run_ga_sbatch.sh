@@ -1,7 +1,7 @@
 #!/bin/bash
 #SBATCH --job-name=QD-GA
-#SBATCH --output=run_ga_%j.out
-#SBATCH --error=run_ga_%j.err
+#SBATCH --output=logs/run_ga_%j.out
+#SBATCH --error=logs/run_ga_%j.err
 #SBATCH --account=uit
 #SBATCH --partition=normal
 #SBATCH --ntasks=1
